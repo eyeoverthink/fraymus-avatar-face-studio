@@ -5,6 +5,7 @@ import {Room} from '../../src/room.js'
 import {zero,sample,ids} from './motion.js'
 import {canvas,analyze,cutout} from '../../src/matte.js'
 import {Filter} from '../../src/filter.js'
+import {filterConfig} from './pipeline.js'
 export async function decode(url){
  const im=new Image()
  im.src=url;await im.decode()
@@ -31,9 +32,11 @@ export async function photoFit(url,type='auto',options={}){
  if(options.guides)Object.assign(fit.guides,options.guides)
  const result=cutout(fit)
  if(type==='art'){result.mouth=[.5,.746];result.eyes=[[.38,.5],[.62,.5]]}
- if(type!=='art'&&options.stylize!==false&&!fit.guides.alpha){
+ result.preserveAlpha=fit.guides.alpha
+ const config=filterConfig(options)
+ if(type!=='art'&&type!=='original'&&config.stop>1&&(!fit.guides.alpha||options.filterAlpha)){
   filter??=new Filter();filter.load(result)
-  const image=filter.render({eye:options.eye??21,smooth:options.smooth??84,sheen:options.sheen??7,warmth:options.warmth??12,light:-.24,amount:1,shut:0})
+  const image=filter.render(config.render)
   result.frame.getContext('2d').clearRect(0,0,768,768);result.frame.getContext('2d').drawImage(image,0,0)
  }
  result.mouth??=[(result.eyes[0][0]+result.eyes[1][0])/2,result.eyes[0][1]*.44+result.chin*.56]
@@ -130,26 +133,4 @@ export class Stage{
   return await new GLTFExporter().parseAsync(a.root,{binary:true,trs:true,animations:[clip],onlyVisible:true,maxTextureSize:1024})
  }
 }
-export function telemetry(c){
- const w=c.width,h=c.height,a=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data
- let minX=w,minY=h,maxX=0,maxY=0,solid=0,edge=0
- for(let i=0;i<w*h;i++){
-   if(a[i*4+3]<32)continue
-   const x=i%w,y=i/w|0;minX=Math.min(x,minX);maxX=Math.max(x,maxX);minY=Math.min(y,minY);maxY=Math.max(y,maxY)
-   if(a[i*4+3]<240)edge++;else solid++
- }
- if(!solid)throw Error('No opaque face pixels detected.')
- function zone(u,v){
-  const x=Math.floor(minX+(maxX-minX)*u),y=Math.floor(minY+(maxY-minY)*v),r=Math.max(1,w*.024|0)
-  let sum=[0,0,0],s=0,n=0
-  const lum=i=>(a[i]*.299+a[i+1]*.587+a[i+2]*.114)/255
-  for(let j=y-r;j<y+r;j++)for(let k=x-r;k<x+r;k++){
-   const i=(j*w+k)*4;if(a[i+3]<220||j<1||k<1||k>=w-1||j>=h-1)continue
-   for(let q=0;q<3;q++)sum[q]+=a[i+q]
-   s+=(lum(i-4)+lum(i+4)+lum(i-4*w)+lum(i+4*w)-4*lum(i))**2;n++
-  }
-  return {hex:'#'+sum.map(v=>Math.round(v/(n||1)).toString(16).padStart(2,'0')).join(''),detailRMS:+Math.sqrt(s/(n||1)).toFixed(5)}
- }
- return {size:[w,h],bbox:[minX,minY,maxX+1,maxY+1],coverage:+(solid/(w*h)).toFixed(4),heightRatio:+((maxY-minY+1)/h).toFixed(4),edgePixels:edge,foreheadOrHat:zone(.49,.145),cheek:zone(.29,.648),nose:zone(.5,.6)}
-}
-
+export {telemetry} from './analysis.js'

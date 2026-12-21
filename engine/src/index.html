@@ -14,7 +14,7 @@
 <aside id="look">
 <div class="row"><h2>Character</h2><button class="icon" id="reset" title="Reset character appearance" aria-label="Reset appearance"><i id="RotateCcw"></i></button></div>
 <div id="characters"></div>
-<button class="upload" id="upload"><i id="ImagePlus"></i>Import portrait</button>
+<button class="upload" id="upload"><i id="ImagePlus"></i>Drop or pick portrait</button>
 <button id="designer" class="fill" hidden><i id="Sparkles"></i>Design with local AI</button>
 <input type="file" hidden id="photo" accept="image/png,image/jpeg,image/webp">
 <input type="file" hidden id="project" accept=".json">
@@ -27,16 +27,20 @@
 <div id="form"></div>
 </div>
 <div id="filter" hidden><h3>Portrait filter</h3><p>Front view with an estimated back. For the best fit, use a centered face and a plain background.</p>
-<label><input type="checkbox" id="stylize" checked> Clay finish</label>
+<div id="pipeline">
+<div class="row"><label for="stop">Pure code</label><select id="stop" aria-label="Filter through stage"></select></div>
+<label id="keepAlpha"><input type="checkbox" id="filterAlpha">Style the transparent cutout</label>
+<button id="restyle" class="fill" hidden><i id="Sparkles"></i>AI portrait transform</button>
+</div>
 <div id="fx"></div><button class="fill" id="applyPhoto">Refit portrait</button></div>
 <div class="divider"></div>
-<button class="fill" id="report"><i id="ScanFace"></i>Inspect geometry &amp; color</button>
+<button class="fill" id="report"><i id="ScanFace"></i>Zero-vision QA</button>
 </aside>
 <section class="center">
 <div class="stage" id="stage">
 <div class="floor"></div><div class="shadow"></div>
-<canvas id="viewport" aria-label="Drag to rotate the animated character"></canvas>
-<div class="row floating top"><div class="readout"><b id="current"></b><span class="micro"><em></em> LIVE 3D</span></div>
+<canvas id="flipCanvas" width="256" height="256" hidden></canvas><canvas id="viewport" aria-label="Drag to rotate the animated character"></canvas>
+<div class="row floating top"><div class="readout"><b id="current"></b><span class="micro"><em></em><span id="renderMode">LIVE 3D</span></span></div>
 <div class="switch" id="camera"><button data-view="face">Head</button><button data-view="body">Body</button><button data-view="room">Studio</button></div></div>
 <div class="row floating bottom">
 <div id="lighting"><button data-bg="dusk" title="Lagoon" aria-label="Lagoon"></button><button data-bg="plum" title="Plum" aria-label="Plum"></button><button data-bg="sun" title="Apricot" aria-label="Apricot"></button><button data-bg="ink" title="Graphite" aria-label="Graphite"></button></div>
@@ -48,16 +52,18 @@
 <select id="mode" aria-label="Animation take"></select><label class="inline"><input id="ease" type="checkbox" checked>Smooth</label>
 </div>
 <div id="track"><div id="segments"></div><div id="needle"></div><input id="seek" type="range" aria-label="Timeline position" min="0" value="0" step="1"></div>
-<div class="row"><h3>Cue sequence</h3><span class="micro">CELL / MS</span></div>
+<div class="row"><h3>Cypher sequence</h3><span class="micro">CELL / MS</span></div>
 <div class="row tight"><textarea id="code" rows="2" aria-label="Cue sequence" spellcheck="false"></textarea><button class="icon" title="Play edited sequence" aria-label="Play edited sequence" id="compile"><i id="CornerDownLeft"></i></button></div>
 </div>
 </section>
 <aside id="direct">
 <div class="tabs"><button class="active" data-tab="expressions"><i id="Grid2X2"></i>Expressions</button><button data-tab="chat"><i id="Bot"></i>AI agent</button></div>
 <div id="expressions">
-<div class="row"><h2>Pose library</h2><span class="micro">4 × 4</span></div>
+<div class="row"><h2>4 × 4 atlas</h2><button id="flat" aria-pressed="false"><i id="Layers"></i>Flipbook</button></div>
 <div id="atlas"></div>
-<div class="row chosen"><b id="cell"></b><button id="edit"><i id="SlidersHorizontal"></i>Edit pose</button></div>
+<div class="row chosen"><b id="cell"></b><button id="swap" title="Replace this cell with an image"><i id="ImagePlus"></i>Swap</button><button id="edit"><i id="SlidersHorizontal"></i>Edit pose</button></div>
+<input hidden type="file" id="tileInput" accept="image/png,image/jpeg,image/webp">
+<button id="clearTile" class="fill" hidden>Restore generated sprite</button>
 <div class="row"><input id="duration" aria-label="Cue duration in milliseconds" type="number" min="20" max="10000" step="10" value="400"><small>ms</small><button class="add" id="insert"><i id="Plus"></i>Add cue</button></div>
 <div class="divider"></div>
 <div id="intensity"></div>
@@ -84,11 +90,25 @@
 <button data-export="atlas"><i id="Grid2X2"></i>Atlas + 16 sprites + timings<span>ZIP</span></button>
 <button data-export="glb"><i id="Box"></i>Animated character<span>GLB</span></button>
 <button data-export="metrics"><i id="ScanFace"></i>Geometry &amp; color report<span>JSON</span></button>
-<p>Head exports a floating head. Body and Studio export the whole rig. GLB includes the active take without the room.</p>
+<p>Head exports a floating head. Body and Studio export the whole rig. GLB includes the active 3D take. Swapped images are used in Flipbook and the sprite pack.</p>
 </section>
 <section id="designPanel"><p>Describe a character. The local model picks a base figure, palette, accessories, personality and first motion. This replaces the current look and take.</p><textarea id="brief" rows="4" maxlength="480" placeholder="A jazz singer named Tavi with a violet fedora, green eyes, and a sunshine yellow jacket. Loves to dance." aria-label="Character brief"></textarea><button class="primary fill" id="generate"><i id="Sparkles"></i>Build character</button><p id="designState" role="status"></p></section>
 <section id="editor"><div class="row"><canvas id="preview" width="188" height="188"></canvas><div><label>Pose name<input id="label" maxlength="18"></label><button id="revert">Restore original</button></div></div><div id="channels"></div><button id="update" class="primary fill">Apply to library</button></section>
-<section id="metrics"><pre id="numbers"></pre><button class="fill" data-export="metrics">Save report</button></section>
+<section id="metrics">
+<div class="row quality"><canvas id="target" width="256" height="256"></canvas>
+<div id="summary"></div></div>
+<div id="zones"></div>
+<div class="row"><button id="pin">Pin reference</button><button id="unpin" hidden>Clear</button><button class="add" data-export="metrics">Save JSON</button></div>
+<p id="reference"></p>
+<details><summary>Machine-readable report</summary><pre id="numbers"></pre></details>
+</section>
+<section id="aiPanel">
+<p>Describe the finish you want. The local model sets six filter controls. You can fine-tune them after the transform.</p>
+<textarea id="stylePrompt" rows="3" maxlength="400">Warm satin clay, larger eyes, soft skin and a crisp hat.</textarea>
+<label><input type="checkbox" id="useVision"> Let local vision inspect a 256 px thumbnail</label>
+<p>With vision off, only numeric color and detail measurements go to Ollama on this computer.</p>
+<button class="primary fill" id="transform"><i id="Sparkles"></i>Transform portrait</button>
+<p id="transformState" role="status"></p></section>
 </dialog>
 <div id="toast" role="status" hidden></div><div id="loadscreen">Preparing character studio…</div>
 <script>/*--js--*/</script></body></html>

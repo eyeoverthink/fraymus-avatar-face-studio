@@ -1,4 +1,25 @@
-# Pi Portrait Studio
+# Fraymus Character Studio
+
+Build a floating portrait, a fully modeled character or a 3D emoji. Animate a 4 × 4 expression atlas, direct a local AI performer and export the take as a GLB, GIF, video or sprite pack.
+
+**[Download the complete studio](engine/Fraymus%20Character%20Studio%20-%20Complete.zip)** · [Editor and agent guide](engine/README.md) · [Blender scene](engine/Fraymus%20Character%20Studio.blend) · [Standalone engine](engine/Fraymus.mjs)
+
+Extract the ZIP and open **engine/Fraymus Character Studio.html** in a WebGL 2 browser. For AI features, start Ollama, run `npm start` from the engine folder and open [the local editor](http://127.0.0.1:4816/).
+
+![Fraymus flipbook editor](engine/evidence/Flipbook.png)
+
+### Create your first performance
+
+1. Pick **Photo** or drop a front-facing portrait onto the canvas. Use the seven-stage filter or **AI portrait transform**.
+2. Pick **Muse** to try a finished example. Select **Flipbook**, click a pose, then choose **Swap** or drop an image on one cell. **Edit pose** adjusts the procedural controls.
+3. Enter `A1:500 A2:60 A3:90 A2:60 B2:400 A1:500` into **Cypher sequence** and press the return arrow.
+4. Open **Zero-vision QA** on A1 and pin it. Compare another pose. **Export sprite pack** includes the 16 tiles, atlas and per-cell measurements.
+
+[Watch the flipbook](engine/examples/Flipbook.gif) · [Get the sprites](engine/examples/Muse-sprites.zip) · [Inspect the manifest](engine/examples/Muse-manifest.json) · [Watch the modeled figure](engine/examples/Welcome.mp4) · [Open the floating portrait in Blender](engine/Muse%20-%20Performance.blend)
+
+## Original Pi Portrait Studio
+
+Use [the original package](Pi%20Portrait%20Studio%20-%20Complete.zip) for manual mask brushes, placement guides and room review gallery.
 
 Open **Pi Portrait Studio.html** in a desktop browser with WebGL 2 enabled, or open **Pi Portrait Studio.blend** in Blender 5.3. Each file works on its own. The optional **review/index.html** gallery needs the review folder alongside it.
 

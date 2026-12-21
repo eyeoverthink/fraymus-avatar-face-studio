@@ -4,7 +4,7 @@ from pathlib import Path
 here=Path(__file__).resolve().parents[1]
 root=here.parent
 media={}
-for name in ['Muse.mp4','Welcome.mp4','Sol.gif']:
+for name in ['Muse.mp4','Welcome.mp4','Sol.gif','Flipbook.gif']:
     media[name]=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries','stream=codec_name,width,height,nb_frames:format=duration','-of','json',str(here/'examples'/name)]))
 (here/'evidence'/'media.json').write_text(json.dumps(media,indent=2))
 payload={}
@@ -14,11 +14,11 @@ def put(name,source):
 for f in ['package.json','package-lock.json','NOTICE.txt','Pi Portrait Studio.blend','Pi Portrait Studio.html','assets/01_neutral.png','src/matte.js','src/filter.js','src/room.js','src/detector.json','review/room-layout.json','review/openings.json']:
     put(f,root/f)
 for f in ['.gitignore','package.json','package-lock.json','Fraymus Character Studio.html','Fraymus Character Studio.blend','Muse - Performance.blend','Fraymus.mjs','inputs/README.md','README.md',
- 'src/actor.js','src/index.html','src/main.js','src/motion.js','src/runtime.js','src/stage.js','src/style.css',
+ 'src/analysis.js','src/tiles.js','src/pipeline.js','src/actor.js','src/index.html','src/main.js','src/motion.js','src/runtime.js','src/stage.js','src/style.css',
  'tools/agent.mjs','tools/blender.py','tools/build.cjs','tools/check_blend.py','tools/driver.mjs','tools/examples.mjs','tools/ollama.mjs','tools/studio.mjs','tools/package.py',
- 'tests/check.mjs','tests/local.mjs','tests/runtime.mjs','assets/Mira.jpg','assets/Studio.jpg',
- 'examples/Filtered.png','examples/Mira.glb','examples/Mira.json','examples/Muse-atlas.png','examples/Muse-sprites.zip','examples/Muse.glb','examples/Muse.json','examples/Muse.mp4','examples/Performance.png','examples/Pi-atlas.png','examples/Portrait.png','examples/Sol-atlas.png','examples/Sol.gif','examples/Sol.png','examples/Welcome.mp4',
- 'evidence/Agent.png','evidence/Designer.png','evidence/Editor.png','evidence/Phone.png','evidence/Portrait.png','evidence/Studio.png','evidence/blender.json','evidence/portrait.json','evidence/media.json','evidence/tests.json']:
+ 'tests/check.mjs','tests/flipbook.mjs','tests/grade.mjs','tests/local.mjs','tests/runtime.mjs','assets/Mira.jpg','assets/Studio.jpg',
+ 'examples/Flipbook.gif','examples/Muse-manifest.json','examples/Filtered.png','examples/Mira.glb','examples/Mira.json','examples/Muse-atlas.png','examples/Muse-sprites.zip','examples/Muse.glb','examples/Muse.json','examples/Muse.mp4','examples/Performance.png','examples/Pi-atlas.png','examples/Portrait.png','examples/Sol-atlas.png','examples/Sol.gif','examples/Sol.png','examples/Welcome.mp4',
+ 'evidence/Flipbook.png','evidence/QA.png','evidence/Grade.png','evidence/flipbook.json','evidence/grade.json','evidence/Agent.png','evidence/Designer.png','evidence/Editor.png','evidence/Phone.png','evidence/Portrait.png','evidence/Studio.png','evidence/blender.json','evidence/portrait.json','evidence/media.json','evidence/tests.json']:
     put('engine/'+f,here/f)
 payload['START HERE.md']=b"""# Fraymus Character Studio
 

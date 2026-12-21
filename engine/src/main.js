@@ -1,16 +1,22 @@
 import {Output,Mp4OutputFormat,WebMOutputFormat,BufferTarget,CanvasSource,canEncodeVideo} from 'mediabunny'
 import {Stage,photoFit,telemetry} from './stage.js'
 import {catalog} from './actor.js'
+import {compare,atlasReport,atlasSchema} from './analysis.js'
+import {blank,readTile,drawTile,overrideSheet} from './tiles.js'
+import {defaultFx as fxDefault,cleanFx,filterConfig,pipeline} from './pipeline.js'
 import {ids,channels,zero,defaults,clamp,sample,clips,say,automatic,compile} from './motion.js'
 import {zipSync,strToU8} from 'fflate'
 import {GIFEncoder,quantize,applyPalette} from 'gifenc'
 const $=id=>document.getElementById(id),all=q=>[...document.querySelectorAll(q)],el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node}
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const presets={...catalog,art:{name:'Muse'},studio:{name:'Photo'},original:{name:'Pi • Ink'}}
-const types=['art','studio','original','custom'],views=['face','body','room']
+const types=['art','studio','original','custom'],views=['face','body','room','flipbook']
 const signed=new Set(['brow','gaze','turn','tilt','nod','stride','sway','smile'])
 let stage,opts,photo,source=null,key='mira',cells=defaults(),id='B2',draft,mode='Idle',take=compile(clips.Idle),time=0,playing=false,solo=false,strength=1,smooth=true,view='face',bg='dusk',timer,prev=0,busy=false,model='',generation=0
-const fxDefault={stylize:true,eye:21,smooth:84,sheen:7,warmth:12}
+let overrides={},sheetCache=null,baseline=null,visionModel=''
+const flat=()=>view==='flipbook'
+const atlas=size=>overrideSheet(stage.atlas(cells,size),overrides)
+const effective=()=>({...fx,stop:fx.stylize?fx.stop:1})
 let fx={...fxDefault}
 function notice(s,ms=3700){
  clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=s
@@ -29,7 +35,8 @@ function range(root,title,value,min,max,fn,unit='%',step=1){
 const current=()=>solo?{pose:cells[id].pose,phase:0,index:-1}:sample(time,take,cells,mode,strength,smooth)
 function paint(){
  const {pose,phase,index}=current()
- stage.render(pose,phase)
+ if(flat()&&sheetCache)drawTile($('flipCanvas'),sheetCache,index===-1?id:take.frames[index].id)
+ else stage.render(pose,phase)
  $('needle').style.left=time*100/take.duration+'%';$('seek').value=time
  $('clock').textContent=(time/1000).toFixed(2)
  const active=index===-1?id:take.frames[index].id
@@ -61,7 +68,7 @@ function setTake(m,code,start=true){
 function select(cell){
  if(!ids.includes(cell))throw Error('Unknown pose')
  id=cell;solo=true;play(false)
- $('cell').textContent=id+'  ·  '+cells[id].label
+ $('cell').textContent=id+'  ·  '+cells[id].label;syncTile()
 }
 function updateCell(cell,props,label){
  if(!ids.includes(cell))throw Error('Unknown pose')
@@ -74,22 +81,45 @@ function updateCell(cell,props,label){
  take=compile(take.code,cells);sheet();select(cell)
  return cells[cell]
 }
+async function swapCell(cell,url){
+ if(!ids.includes(cell))throw Error('Unknown cell.')
+ const ticket=generation
+ const tile=url?await readTile(url):null
+ if(generation!==ticket)throw Error('The character changed. Choose a cell again.')
+ if(tile)overrides[cell]=tile
+ else delete overrides[cell]
+ sheet();setView('flipbook');select(cell)
+ return {cell,source:tile?'image':'rig'}
+}
+function syncTile(){
+ $('clearTile').hidden=!overrides[id]
+ $('edit').disabled=!!overrides[id]&&flat()
+}
 function sheet(){
- const sheet=stage.atlas(cells,118)
+ rebuildTimer=null
+ const sheet=sheetCache=atlas(256)
  $('atlas').style.setProperty('--sheet','url('+sheet.toDataURL()+')')
  $('atlas').replaceChildren(...ids.map((name,i)=>{
   const b=el('button'),tile=el('span',undefined,'thumbnail')
   tile.style.backgroundPosition=(i%4*100/3)+'% '+((i>>2)*100/3)+'%'
-  b.dataset.cell=name;b.title=name+' · '+cells[name].label
+  b.classList.toggle('replaced',!!overrides[name]);b.dataset.cell=name;b.title=name+' · '+cells[name].label
   b.append(el('span',name,'cell-id'),tile,el('span',cells[name].label))
-  b.onclick=()=>select(name);b.ondblclick=()=>openPose(name);b.disabled=busy
+  b.onclick=()=>select(name);b.ondblclick=()=>{if(!overrides[name]||!flat())openPose(name)};b.disabled=busy
   return b
  }))
  paint()
 }
 function setView(v){
  if(!views.includes(v))throw Error('Unknown view')
- view=v;stage.full=v!=='face';stage.stage=v==='room'?'studio':bg
+ view=v;stage.full=['room','body'].includes(v)
+ $('flipCanvas').hidden=!flat();$('viewport').style.visibility=flat()?'hidden':'visible'
+ $('flat').setAttribute('aria-pressed',String(flat()))
+ $('renderMode').textContent=flat()?'FLIPBOOK':'LIVE 3D'
+ $('plus').parentElement.hidden=flat()
+ $('ease').disabled=flat()
+ $('intensity').hidden=flat()
+ syncTile()
+ stage.stage=v==='room'?'studio':bg
  for(const b of all('[data-view]'))b.classList.toggle('active',b.dataset.view===v)
  for(const b of all('[data-bg]'))if(b.tagName==='BUTTON')b.classList.toggle('active',b.dataset.bg===bg)
  $('stage').dataset.bg=bg;$('stage').classList.toggle('body',stage.full)
@@ -124,10 +154,12 @@ function panel(){
   })
  }
  if(portrait){
-  $('stylize').checked=fx.stylize
   const locked=['art','original'].includes(key)
-  $('stylize').parentElement.hidden=locked;$('applyPhoto').hidden=locked
-  if(!locked)for(const [k,title,max] of [['eye','Eye lift',35],['smooth','Smoothing',100],['sheen','Highlights',16],['warmth','Warmth',35]]){
+  $('pipeline').hidden=locked;$('applyPhoto').hidden=locked
+  $('filterAlpha').checked=fx.filterAlpha;$('keepAlpha').hidden=!photo.preserveAlpha
+  $('stop').value=effective().stop
+  $('restyle').hidden=!model
+  if(!locked)for(const [k,title,max] of pipeline.slice(1)){
     range('fx',title,fx[k],0,max,v=>fx[k]=v)
   }
  }
@@ -141,7 +173,9 @@ async function choose(k,url=null,style=fxDefault,custom=null){
  const next=portrait?await photoFit(base,k,style):null
  if(ticket!==generation)return
  const config=custom||{...catalog[k==='original'?'pi':portrait?'mira':k],...(portrait?{kind:'portrait',hat:'none',name:presets[k]?.name||'Portrait'}:{})}
- stage.build(config,next);source=base;photo=next;opts=config;key=k;fx={...fxDefault,...style}
+ stage.build(config,next)
+ if(key!==k||base!==source){overrides={};syncTile()}
+ source=base;photo=next;opts=config;key=k;fx=cleanFx(style)
  clearTimeout(rebuildTimer);panel();home();sheet()
  $('history').replaceChildren();chatLog=[];return config
 }
@@ -177,13 +211,16 @@ function openPose(k){
  $('update').onclick=()=>{updateCell(k,draft,$('label').value.trim());$('modal').close()}
 }
 function metrics(){
- const img=stage.capture(cells[id].pose,0,512,{icon:true,full:false}),data=telemetry(img)
+ const img=qaImage(),data=telemetry(img)
  stage.restore();paint()
  let tris=0,targets=new Set()
  stage.actor.head.traverse(o=>{if(o.geometry){tris+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;Object.keys(o.morphTargetDictionary||{}).forEach(k=>targets.add(k))}})
- return {character:opts.name,kind:opts.kind,cell:id,headTriangles:Math.round(tris),shapeKeys:[...targets],...data}
+ const report={character:opts.name,kind:opts.kind,cell:id,headTriangles:Math.round(tris),shapeKeys:[...targets],...data,
+  source:flat()?(overrides[id]?'image':'sprite'):'rig',pipeline:appliedSteps()}
+ if(baseline)report.comparison={name:baseline.character,...compare(report,baseline)}
+ return report
 }
-const snapshot=()=>({schema:'fraymus/1',key,source:key==='custom'?source:null,opts,fx,cells,mode,code:take.code,id,view,bg,strength,smooth,profile:$('profile').value,angle:[stage.yaw,stage.pitch,stage.zoom]})
+const snapshot=()=>({schema:'fraymus/1',key,tiles:Object.fromEntries(Object.entries(overrides).map(([k,c])=>[k,c.toDataURL()])),source:key==='custom'?source:null,opts,fx,cells,mode,code:take.code,id,view,bg,strength,smooth,profile:$('profile').value,angle:[stage.yaw,stage.pitch,stage.zoom]})
 async function restore(s){
  if(s.schema!=='fraymus/1'||!ids.includes(s.id)||!views.includes(s.view)||!['dusk','sun','plum','ink'].includes(s.bg))throw Error('Invalid Fraymus project')
  const t=compile(s.code)
@@ -202,9 +239,13 @@ async function restore(s){
  for(const k of ['cap','skin','hair','iris','coat'])if(!/^#[a-f0-9]{6}$/i.test(o[k]))throw Error('Invalid color')
  for(const k of ['face','eyes','scale'])if(!(o[k]>=.8&&o[k]<=1.16))throw Error('Invalid size')
  o.name=String(o.name).slice(0,32)
- const f={stylize:!!s.fx.stylize}
- for(const k of ['eye','smooth','sheen','warmth'])f[k]=clamp(Number(s.fx[k])||0,0,100)
- await choose(s.key,s.source,f,o)
+ const replacement={}
+ for(const [k,url] of Object.entries(s.tiles||{})){
+  if(!ids.includes(k))throw Error('Invalid tile name.')
+  replacement[k]=await readTile(url)
+ }
+ await choose(s.key,s.source,cleanFx(s.fx),o)
+ overrides=replacement
  cells=c;bg=s.bg;strength=clamp(+s.strength||0,0,1.3);smooth=$('ease').checked=!!s.smooth
  $('profile').value=String(s.profile).slice(0,400)
  intensity();setView(s.view)
@@ -218,9 +259,9 @@ function intensity(){
  range('intensity','Motion strength',Math.round(strength*100),0,130,v=>{strength=v/100;solo=false;paint()})
 }
 function frame(ms,size=512,kind='frame'){
- const {pose,phase}=ms==null?current():sample(ms,take,cells,mode,strength,smooth)
+ const {pose,phase,index}=ms==null?current():sample(ms,take,cells,mode,strength,smooth)
  const sticker=kind==='sticker'
- const c=stage.capture(pose,phase,size,{icon:sticker,full:!sticker&&stage.full,front:sticker,room:!sticker&&view==='room'})
+ const c=flat()?drawTile(blank(size),sheetCache,index<0?id:take.frames[index].id):stage.capture(pose,phase,size,{icon:sticker,full:!sticker&&stage.full,front:sticker,room:!sticker&&view==='room'})
  if(!sticker&&view!=='room'){
   const ctx=c.getContext('2d'),g=ctx.createRadialGradient(size*.5,size*.42,2,size*.5,size*.5,size*.67)
   const colors={dusk:['#5a928a','#192a33'],plum:['#ab8db6','#302a3e'],sun:['#ffddad','#a6503e'],ink:['#576374','#171a1f']}[bg]
@@ -237,10 +278,10 @@ function frame(ms,size=512,kind='frame'){
 const png=c=>new Promise((res,rej)=>c.toBlob(v=>v?res(v):rej(Error('PNG capture failed'))))
 const json=x=>JSON.stringify(x,null,2)
 async function pack(){
- const size=256,c=stage.atlas(cells,size),tile=document.createElement('canvas')
+ const size=256,c=sheetCache,tile=document.createElement('canvas')
  tile.width=tile.height=size
  const bytes=async c=>new Uint8Array(await (await png(c)).arrayBuffer())
- const files={'atlas.png':await bytes(c),'take.json':strToU8(json({schema:'fraymus-atlas/1',name:opts.name,size,columns:4,rows:4,cells,mode,strength,smooth,...take}))}
+ const files={'atlas.png':await bytes(c),'take.json':strToU8(json({schema:atlasSchema,name:opts.name,size,columns:4,rows:4,cells,mode,strength,smooth,...take,swapped:Object.keys(overrides),pipeline:appliedSteps(),qa:atlasReport(c,ids)}))}
  for(let i=0;i<16;i++){
   const ctx=tile.getContext('2d');ctx.clearRect(0,0,size,size)
   ctx.drawImage(c,-size*(i%4),-size*(i>>2))
@@ -249,12 +290,14 @@ async function pack(){
  return new Blob([zipSync(files,{level:1})],{type:'application/zip'})
 }
 async function gif(){
- const g=GIFEncoder(),n=Math.max(2,Math.min(200,Math.ceil(take.duration*.015))),size=352
+ const g=GIFEncoder(),n=flat()?take.frames.length:Math.max(2,Math.min(200,Math.ceil(take.duration*.015))),size=352
  for(let i=0;i<n;i++){
-   const c=frame(take.duration*i/n,size)
+   const c=frame(flat()?take.frames[i].start:take.duration*i/n,size)
    const data=c.getContext('2d').getImageData(0,0,size,size).data
    const palette=quantize(data,256),indices=applyPalette(data,palette)
-   const delay=10*(Math.round((i+1)*take.duration/n/10)-Math.round(i*take.duration/n/10))
+   const start=flat()?take.frames[i].start:i*take.duration/n
+   const end=flat()?start+take.frames[i].ms:(i+1)*take.duration/n
+   const delay=10*(Math.round(end/10)-Math.round(start/10))
    g.writeFrame(indices,size,size,{palette,delay:Math.max(20,delay),repeat:0})
    if(i%4===0){notice('Rendering loop · '+(i+1)+' / '+n,0);await wait(1)}
  }
@@ -267,13 +310,14 @@ async function video(){
  const output=new Output({format:avc?new Mp4OutputFormat():new WebMOutputFormat(),target:new BufferTarget()})
  const target=el('canvas');target.width=target.height=size
  const ctx=target.getContext('2d'),track=new CanvasSource(target,{codec:avc?'avc':'vp9',bitrate:dimensions.bitrate})
- const n=Math.max(1,Math.round(take.duration*.024)),step=take.duration/n/1000
+ const n=flat()?take.frames.length:Math.max(1,Math.round(take.duration*.024)),step=take.duration/n/1000
  output.addVideoTrack(track)
  await output.start()
  try{
   for(let i=0;i<n;i++){
-   ctx.drawImage(frame(1000*step*i,size),0,0)
-   await track.add(i*step,step)
+   const t=flat()?take.frames[i].start:1000*step*i
+   ctx.drawImage(frame(t,size),0,0)
+   await track.add(t/1000,flat()?take.frames[i].ms/1000:step)
    if(i%4===0){notice('Encoding film · '+(i+1)+' / '+n,0);await wait(1)}
   }
   await output.finalize()
@@ -284,7 +328,8 @@ const extensions={video:'mp4',gif:'gif',frame:'png',sticker:'png',atlas:'zip',gl
 async function output(type){
  if(!Object.hasOwn(extensions,type))throw Error('Unknown export')
  if(busy)throw Error('An export is already running')
- clearTimeout(rebuildTimer);busy=true
+ if(rebuildTimer){clearTimeout(rebuildTimer);sheet()}
+ busy=true
  document.querySelector('main').inert=true;document.querySelector('header').inert=true
  try{
   if(type==='gif')return await gif()
@@ -296,7 +341,7 @@ async function output(type){
  }finally{
   busy=false;prev=performance.now();$('toast').hidden=true
   document.querySelector('main').inert=false;document.querySelector('header').inert=false
-  stage.restore();sheet()
+  stage.restore();paint()
  }
 }
 async function download(type){
@@ -320,9 +365,9 @@ function updateStatus(){
 }
 async function detectAgent(){
  if(location.protocol==='http:'&&location.hostname==='127.0.0.1'){
-  try{model=(await (await fetch('/status')).json()).model||''}catch{model=''}
+  try{const info=await (await fetch('/status')).json();model=info.model||'';visionModel=info.vision||''}catch{model=''}
  }
- if(model){$('brain').value='dialogue';$('designer').hidden=false}
+ if(model){$('brain').value='dialogue';$('designer').hidden=false;$('restyle').hidden=false}
  updateStatus()
 }
 let chatLog=[]
@@ -368,6 +413,16 @@ async function designCharacter(result){
  return {name:opts.name,profile,mode,opts}
 }
 function wire(){
+ bindStudio()
+ $('flat').onclick=()=>setView(flat()?'face':'flipbook')
+ $('swap').onclick=()=>$('tileInput').click()
+ $('tileInput').onchange=guard(async()=>{
+  const f=$('tileInput').files[0];$('tileInput').value=''
+  if(!f)return
+  if(f.size>16*1024*1024)throw Error('Choose an image smaller than 16 MB.')
+  await swapCell(id,await dataURL(f))
+ })
+ $('clearTile').onclick=guard(()=>swapCell(id,null))
  $('designer').onclick=()=>{show('designPanel','Design with local AI');$('designState').textContent='Runs on this device with '+model}
  $('generate').onclick=async()=>{
   const text=$('brief').value.trim()
@@ -400,18 +455,18 @@ function wire(){
   const f=$('photo').files[0];$('photo').value=''
   if(!f)return
   if(f.size>16*1024*1024)throw Error('Choose an image smaller than 16 MB.')
-  await choose('custom',await dataURL(f))
+  await choose('custom',await dataURL(f));setView('face')
  })
- $('applyPhoto').onclick=guard(()=>choose(key,source,{...fx,stylize:$('stylize').checked},opts))
+ $('applyPhoto').onclick=guard(()=>refit())
  $('load').onclick=()=>$('project').click()
  $('project').onchange=guard(async()=>{
   const f=$('project').files[0];$('project').value=''
   if(!f)return
-  if(f.size>24*1024*1024)throw Error('That file is too large.')
+  if(f.size>30*1024*1024)throw Error('That file is too large.')
   await restore(JSON.parse(await f.text()));notice('Project loaded')
  })
  $('save').onclick=guard(()=>download('project'))
- $('report').onclick=guard(()=>{$('numbers').textContent=json(metrics());show('metrics','Geometry & color')})
+ $('report').onclick=guard(()=>{show('metrics','Zero-vision QA');reportUI()})
  $('export').onclick=()=>show('exportPanel','Export')
  for(const b of all('[data-export]'))b.onclick=guard(()=>download(b.dataset.export))
  $('atlasZip').onclick=guard(()=>download('atlas'))
@@ -465,8 +520,110 @@ async function init(){
   frame:(ms,size=512,style='frame')=>{const uri=frame(ms,size,style).toDataURL();stage.restore();paint();return uri},
   download:async type=>dataURL(await output(type)),
   inspect:()=>({key,mode,view,playing,time,id,pose:current().pose,take}),
-  sheet:size=>{const c=stage.atlas(cells,size);paint();return c.toDataURL()}
+  sheet:size=>{const c=atlas(size);paint();return c.toDataURL()},swapCell,atlasMetrics:()=>atlasReport(sheetCache,ids),styleInput,applyGrade,
+  pinMetrics:clear=>{baseline=clear?null:metrics();if(baseline)delete baseline.comparison;return {reference:baseline}}
  }
  requestAnimationFrame(loop);detectAgent()
 }
 init().catch(e=>{$('loadscreen').textContent='Unable to start WebGL 2. '+e.message;console.error(e)})
+
+function qaImage(){
+ if(flat())return drawTile(blank(512),sheetCache,id)
+ const c=stage.capture(cells[id].pose,0,512,{icon:true,full:false})
+ stage.restore();paint();return c
+}
+function appliedSteps(){
+ if(!photo||key==='art'||key==='original')return null
+ return filterConfig(photo.preserveAlpha&&!fx.filterAlpha?{stylize:false}:fx).steps
+}
+function reportUI(){
+ const m=metrics(),canvas=$('target'),ctx=canvas.getContext('2d')
+ ctx.clearRect(0,0,256,256)
+ ctx.drawImage(qaImage(),0,0,256,256)
+ const [x,y,r,b]=m.normalizedBBox
+ ctx.strokeStyle='#c0f470';ctx.lineWidth=1;ctx.setLineDash([3,3]);ctx.strokeRect(x*256,y*256,(r-x)*256,(b-y)*256)
+ ctx.setLineDash([])
+ const info=$('summary');info.replaceChildren(el('b',m.character+' · '+id),el('div',m.source.toUpperCase()+' / '+m.size.join(' × '),'micro'))
+ for(const [k,s] of [['Height',m.heightRatio],['Coverage',m.coverage]])info.append(el('div',k+'  '+(s*100).toFixed(1)+'%'))
+ info.append(el('div',m.headTriangles.toLocaleString()+' head triangles'))
+ const zone=$('zones');zone.replaceChildren()
+ const columns=['Region','L*   a*   b*','Lap. σ','ΔE76']
+ const header=el('div',undefined,'zone')
+ for(const s of columns)header.append(el('span',s))
+ zone.append(header)
+ for(const [k,label] of Object.entries({foreheadOrHat:'Crown',forehead:'Brow',cheek:'Cheek L',rightCheek:'Cheek R',nose:'Nose',chin:'Chin'})){
+   const row=el('div',undefined,'zone'),d=m[k],title=el('span',label),diff=m.comparison?.zones[k].deltaE76
+   if(d.hex)title.style.setProperty('--tint',d.hex)
+   row.title=(d.hex||'No opaque pixels')+' · '+d.pixels+' pixels'
+   row.append(title,el('span',d.lab?d.lab.map(v=>v.toFixed(1)).join('  '):'—'),el('span',d.laplacianStd?.toFixed(4)??'—'),el('span',diff?.toFixed(2)??'—'))
+   zone.append(row)
+   if(d.pixels){
+    ctx.strokeStyle='#fff';ctx.strokeRect((d.center[0]-d.radius)/2,(d.center[1]-d.radius)/2,d.radius,d.radius)
+   }
+ }
+ $('reference').textContent=baseline?'Compared with '+baseline.character+' · '+baseline.cell+'. Height change '+(m.comparison.deltaHeight*100).toFixed(2)+' percentage points.':'Pin a pose, then inspect a second pose to compare color and framing. Regions are estimated from the silhouette.'
+ $('unpin').hidden=!baseline
+ $('numbers').textContent=json(m)
+}
+async function refit(){
+ const options={...fx,stop:+$('stop').value,stylize:+$('stop').value>1,filterAlpha:$('filterAlpha').checked}
+ delete options.only
+ await choose(key,source,options,opts)
+}
+async function styleInput(includeImage=false){
+ if(!photo||['original','art'].includes(key))throw Error('Pick Photo or import a portrait first.')
+ const raw=await photoFit(source,key,{stylize:false}),m=telemetry(raw.frame)
+ const features={cheek:m.cheek.lab,skinDetail:m.cheek.laplacianStd,nose:m.nose.lab,top:m.foreheadOrHat.lab,headHeight:m.heightRatio}
+ if(!includeImage)return {features}
+ const c=blank(256),ctx=c.getContext('2d')
+ ctx.fillStyle='#373b3c';ctx.fillRect(0,0,256,256);ctx.drawImage(raw.frame,0,0,256,256)
+ return {features,thumbnail:c.toDataURL('image/jpeg',.88).split(',')[1]}
+}
+async function applyGrade(style){
+ if(!photo||['original','art'].includes(key))throw Error('Choose an imported portrait first.')
+ await choose(key,source,cleanFx({...style,stop:7,stylize:true,filterAlpha:true}),opts)
+ setView('face');select('A1')
+ return metrics()
+}
+function bindStudio(){
+ for(const [i,[,label]] of pipeline.entries())$('stop').add(new Option((i+1)+' · '+label,i+1))
+ $('stop').onchange=guard(refit)
+ $('filterAlpha').onchange=guard(refit)
+ $('pin').onclick=()=>{baseline=metrics();delete baseline.comparison;reportUI()}
+ $('unpin').onclick=()=>{baseline=null;reportUI()}
+ $('restyle').onclick=()=>{
+   $('transformState').textContent=visionModel?'Optional local vision · '+visionModel:'Using local measurement data · '+model
+   $('useVision').disabled=!visionModel
+   if(!visionModel)$('useVision').checked=false
+   show('aiPanel','AI portrait transform')
+ }
+ $('transform').onclick=async()=>{
+   const ticket=generation,controller=new AbortController()
+   $('modal').addEventListener('close',()=>controller.abort(),{once:true})
+   try{
+    $('transform').disabled=true;$('transformState').textContent='Analyzing the portrait locally…'
+    const payload={text:$('stylePrompt').value,...await styleInput($('useVision').checked)}
+    const res=await fetch('/grade',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+    const response=await res.json()
+    if(!res.ok)throw Error(response.error)
+    if(ticket!==generation||controller.signal.aborted)return
+    await applyGrade(response.settings);$('modal').close();notice('Applied local AI settings · '+response.model)
+   }catch(e){$('transformState').textContent=e.message}
+   finally{$('transform').disabled=false}
+ }
+ let depth=0
+ function isFile(e){return Array.from(e.dataTransfer.types).includes('Files')}
+ window.addEventListener('dragover',e=>{if(isFile(e))e.preventDefault()})
+ window.addEventListener('dragenter',e=>{if(isFile(e)){e.preventDefault();depth++;$('stage').classList.add('dropping')}})
+ window.addEventListener('dragleave',()=>{depth=Math.max(0,depth-1);if(!depth)$('stage').classList.remove('dropping')})
+ window.addEventListener('drop',guard(async e=>{
+  if(!isFile(e))return
+  e.preventDefault();depth=0;$('stage').classList.remove('dropping')
+  if(busy||$('modal').open)return
+  const f=e.dataTransfer.files[0]
+  if(!f||f.size>16*1024*1024)throw Error('Drop a single image under 16 MB.')
+  const target=e.target.closest('[data-cell]'),url=await dataURL(f)
+  if(target)await swapCell(target.dataset.cell,url)
+  else{await choose('custom',url);setView('face');select('A1')}
+ }))
+}

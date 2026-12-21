@@ -55,7 +55,7 @@ function frontal(lum) {
 }
 const linear=Array.from({length:256},(_,x)=>x<=10?x/3294.6:((x/255+.055)/1.055)**2.4)
 const labF=t=>t>.008856?Math.cbrt(t):7.787*t+16/116
-function lab(r,g,b){
+export function lab(r,g,b){
  r=linear[r];g=linear[g];b=linear[b]
  const x=labF((.412456*r+.357576*g+.180437*b)/.95047),y=labF(.212673*r+.715152*g+.072175*b),z=labF((.019334*r+.119192*g+.950304*b)/1.08883)
  return [116*y-16,500*(x-y),200*(y-z)]

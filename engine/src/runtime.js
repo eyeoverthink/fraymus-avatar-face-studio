@@ -3,6 +3,8 @@ import {Stage,photoFit,telemetry} from './stage.js'
 import {catalog} from './actor.js'
 import {clips,compile,defaults,sample,zero} from './motion.js'
 export * from './motion.js'
+export {compare,atlasReport} from './analysis.js'
+export {pipeline,filterConfig} from './pipeline.js'
 export {Stage,photoFit,telemetry,catalog}
 export class Performer{
  constructor(canvas,preset='mira'){

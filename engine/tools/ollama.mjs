@@ -64,3 +64,36 @@ export async function design({text}){
  return {model,preset:o.preset,profile:o.personality.slice(0,400),mode:o.motion,
    properties:{name:o.name.trim().slice(0,24)||'Star',coat:o.jacket,iris:o.eyes,cap:o.hatColor,hat:o.headwear,beard:o.goatee,earrings:o.earrings}}
 }
+
+export async function visionModel(){
+ try{
+  const tags=await (await fetch(ollama+'tags',{signal:AbortSignal.timeout(2500)})).json()
+  for(const name of [process.env.FRAYMUS_VISION,'gemma3:latest','llava:latest','gemma4:latest']){
+   if(!name||name.toLowerCase().includes('cloud')||!tags.models.some(m=>m.name===name))continue
+   const r=await fetch(ollama+'show',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:name}),signal:AbortSignal.timeout(3200)})
+   if(r.ok&&(await r.json()).capabilities?.includes('vision'))return name
+  }
+ }catch{}
+ return ''
+}
+export async function portraitGrade({features,thumbnail,text=''}){
+ if(typeof text!=='string'||text.length>400||!features||JSON.stringify(features).length>750)throw Error('Use a short style description and a fitted portrait.')
+ if(thumbnail&&(typeof thumbnail!=='string'||thumbnail.length>160000||!/^\/9j\/[a-zA-Z0-9+/=]+$/.test(thumbnail)))throw Error('Invalid thumbnail.')
+ const model=thumbnail?await visionModel():await getModel()
+ if(!model)throw Error('The requested local model is unavailable. Check Ollama or turn off vision.')
+ const limits={eye:35,smooth:100,shade:100,sheen:16,warmth:35,detail:100}
+ const properties=Object.fromEntries(Object.entries(limits).map(([k,max])=>[k,{type:'integer',minimum:0,maximum:max}]))
+ const user={role:'user',content:'Style request: '+text+'\nMeasured CIELAB D65 zones and normalized skin detail: '+JSON.stringify(features)}
+ if(thumbnail)user.images=[thumbnail]
+ const messages=[{role:'system',content:'Choose six integer shader controls for a floating 3D portrait. Retain likeness and use the measured colors and texture. Eye enlarges eyes 0-35, smooth softens skin 0-100, shade adds shadows 0-100, sheen adds specular highlights 0-16, warmth increases skin saturation 0-35, detail sharpens accessories and eye highlights 0-100. Neutral stylization uses 15,65,60,6,8,65 respectively. Vary them according to the requested style. Return only the JSON controls.'},user]
+ const r=await fetch(ollama+'chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+  model,stream:false,messages,format:{type:'object',properties,required:Object.keys(limits)},options:{temperature:.15,num_ctx:3072,num_predict:140}
+ }),signal:AbortSignal.timeout(100000)})
+ if(!r.ok)throw Error('Ollama could not apply this grade. Try the numeric mode.')
+ const out=JSON.parse((await r.json()).message.content),settings={}
+ for(const [k,max] of Object.entries(limits)){
+  if(!Number.isFinite(out[k]))throw Error('The local model returned an incomplete grade. Try again.')
+  settings[k]=Math.round(Math.max(0,Math.min(max,out[k])))
+ }
+ return {model,settings,mode:thumbnail?'vision':'telemetry'}
+}

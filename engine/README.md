@@ -9,16 +9,22 @@ For the prompt builder and live dialogue, run `npm start` from this engine folde
 1. Choose **Muse** to start with the supplied stylized beanie head. **Photo** applies the local portrait filter to the source photo. **Pi • Ink** uses the original fedora cutout. **Mira**, **Pi** and **Nova** are modeled figures, and **Sol** is a customizable 3D emoji.
 2. Choose **Body** or **Studio** and the **Welcome** take to see the wave. Drag to orbit, use the wheel or plus and minus to zoom, and use the center framing button to reset. The four color dots change the backdrop outside the room.
 3. Click a cell in **Expressions** to preview it. **Edit pose** changes any of 18 channels in the selected cell. Every occurrence in the take uses the new values. **Restore original** recovers its initial values. **Add cue** appends the current pose for the chosen duration.
-4. Play, pause, scrub, step or use Space with the page background focused. Type a sequence in **Cue sequence** and use the return arrow to compile and play. Turn off **Smooth** for held flipbook frames. Set **Motion strength** to scale the take.
+4. Play, pause, scrub, step or use Space with the page background focused. Type a sequence in **Cypher sequence** and use the return arrow to compile and play. Turn off **Smooth** for held flipbook frames. Set **Motion strength** to scale the take.
 5. Use **Save** for a portable JSON project. **Open** restores the actor, controls, personality, pose library, camera and take. An imported portrait is embedded in this file. Keep it private if the image is private. Saving a project omits chat history. The editor has no autosave.
 
 ## Work with an image
 
-**Import portrait** accepts JPEG, PNG and WebP up to 16 MiB and 40 megapixels. Use a front-facing portrait in even light against a simple background. The fitter estimates a silhouette and eye landmarks, normalizes the head, applies an optional clay finish and builds a UV-mapped front surface with profile depth, nose and cheek relief, a separate lower jaw, eyelid lines and an estimated rounded back.
+**Drop or pick portrait** accepts JPEG, PNG and WebP up to 16 MiB and 40 megapixels. Use a front-facing portrait in even light against a simple background. The fitter estimates a silhouette and eye landmarks, normalizes the head, applies an optional clay finish and builds a UV-mapped front surface with profile depth, nose and cheek relief, a separate lower jaw, eyelid lines and an estimated rounded back.
 
-For opaque inputs, use the sliders and **Refit portrait** to try different finishes. The original **Pi Portrait Studio.html** one directory up has manual guides and mask brushes for difficult photos. Export a transparent head there and bring it back with **Import portrait**. Transparent imports preserve their matte. The supplied Muse and Pi cutouts preserve their finished color.
+The stage selector previews cumulative results through **cutout and fit**, **eyes and jaw**, **skin smoothing**, **depth and shadow**, **highlights**, **skin warmth** and **fine detail**. The first stage finds landmarks, extracts the silhouette and normalizes its size. The other operations use a fixed WebGL pipeline. Minor numerical differences can occur between GPU drivers.
+
+For opaque inputs, use the sliders and **Refit portrait** to try different finishes. The original **Pi Portrait Studio.html** one directory up has manual guides and mask brushes for difficult photos. Export a transparent head there and bring it back with **Drop or pick portrait**. Transparent imports preserve their matte. The supplied Muse and Pi cutouts preserve their finished color.
 
 A single photo gives no view of the back of the head. Small turns and front views work best. Blink and mouth motion depend on alignment, and large combined pose values may cause stretching or seams. The procedural figures have fully modeled heads, separate accessories and articulated bodies. Their proportions and costumes come from a fixed collection of shapes. They are illustrative likenesses.
+
+### Local AI portrait transform
+
+Choose **Photo** or drop your portrait on the canvas. In the local server version, select **AI portrait transform**. A description and numeric color and texture samples go to the local Ollama model. The optional vision checkbox also passes a 256 px fitted thumbnail to a local vision model such as Gemma 3. Set `FRAYMUS_VISION` to choose another installed vision model. The model chooses editable shader settings and the renderer applies them to the source portrait. Use **Refit portrait** to fine-tune the result.
 
 ## Animate and direct
 
@@ -27,6 +33,8 @@ The 4 × 4 grid groups eyelids in row A, smiles and cheeks in B, gaze and head d
 ```text
 A1:600 A2:60 A3:90 A2:60 A1:380 B1:350 B2:650 C4:240 A1:600
 ```
+
+**Flipbook** plays discrete front-facing 256 px sprites. Click **Swap** or drop a local image on any atlas cell to replace only that sprite. Images are centered and scaled to fit. The orange dot marks a replacement. **Restore generated sprite** clears it. Save the project before switching actors, which resets image replacements. The 3D pose channels stay separate so you can switch back to **Head**, **Body** or **Studio**. GLB uses those 3D channels. Flipbook image, GIF, video and sprite exports include the replacement. GIF delays round to 10 ms, and video uses the timing of each cue.
 
 The nine presets include idle, welcome, smile, talk, dance, walk, wink, sad and surprise. They layer head motion and gestures over the sequence. Compiling a hand-edited sequence selects **Custom** and uses your channels directly. Use **Edit pose** to add gestures to a custom cell.
 
@@ -40,15 +48,26 @@ Select **Voice** to preview a spoken line once through an installed local Englis
 
 When an Ollama model is detected, **Design with local AI** appears under Import portrait. Describe a character, for example “Tavi, a playful jazz singer with a purple fedora, yellow jacket and green eyes who likes to dance.” The model picks a base, wardrobe, colors, personality and signature take. You can change the result in the editor. Save the current design before creating a new one.
 
+## Zero-vision QA
+
+Select a cell, then **Zero-vision QA**. The report shows the selected pose in a fixed front view. Pin it as a reference, close the dialog, and inspect another pose to see CIE76 color differences. **Save JSON** includes the coordinates and measurements for automation. Pinning is scoped to this session.
+
+- `normalizedBBox` contains left, top, right and bottom coordinates relative to the image width and height. Right and bottom are exclusive. Alpha values of 32 or greater count toward the bounds. Coverage measures pixels at or above 240.
+- Color regions are square samples anchored to the visible subject bounds. They approximate crown, forehead, cheeks, nose and chin. Positions can fall outside the intended material for unusual silhouettes. The report gives both sRGB hex and mean CIELAB under D65.
+- `laplacianStd` is the population standard deviation of the four-neighbor Laplacian on normalized L*. Smaller values indicate less local detail. Empty zones produce null values. Compare matching resolutions.
+- The [example atlas manifest](examples/Muse-manifest.json) includes every pose and cue, crop rectangles, all 16 cell reports and differences from A1. A pixel counts as changed when any channel differs by more than three levels and at least one image has alpha of 32 or greater.
+
+![Example QA reference comparison](evidence/QA.png)
+
 ## Files and formats
 
 | Export | Result |
 | --- | --- |
 | Current frame | 1024 × 1024 PNG of the current camera, with a clean backdrop or the room |
 | Transparent emoji | 1024 × 1024 front-facing PNG of the current facial pose |
-| Animated loop | 352 × 352 GIF at up to 15 fps, capped at 200 frames |
-| Video loop | Silent 640 × 640 at about 24 fps via WebCodecs, H.264 MP4 when supported or VP9 WebM |
-| Sprite pack | ZIP with a transparent 1024 × 1024 atlas, 16 separate 256 px PNGs and take.json with cell poses, timings and rectangles |
+| Animated loop | 352 × 352 GIF with one frame per flipbook cue or up to 200 sampled 3D frames |
+| Video loop | Silent 640 × 640 with timed flipbook cells or 3D motion at about 24 fps via WebCodecs, H.264 MP4 when supported or VP9 WebM |
+| Sprite pack | ZIP with a transparent 1024 × 1024 atlas, 16 separate 256 px PNGs and take.json with cell poses, timings, rectangles and QA measurements |
 | Animated character | Binary glTF with embedded materials and a baked take sampled at about 30 fps. Head exports the head only. Body and Studio export the figure. |
 | Geometry and color | JSON for the selected head pose. Includes triangle count, shape keys, silhouette bounds, coverage, three color zones and local luminance detail. Zones are approximate. |
 
@@ -98,9 +117,10 @@ npm ci
 npm run build
 npm test
 node tests/runtime.mjs
+node tests/flipbook.mjs
 ```
 
-With the server and Ollama running, `node tests/local.mjs` checks dialogue, prompt generation and local origin restrictions. `npm run examples` also requires FFmpeg and regenerates the sample exports. The two Blender validation scripts use Blender 5.3.
+The flipbook test regenerates the sample pack and compares all 16 PNG files after a single-cell swap. With the server and Ollama running, `node tests/local.mjs` checks dialogue, prompt generation and local origin restrictions. With a local vision model installed, `node tests/grade.mjs` exercises the numeric and vision-assisted transforms. `npm run examples` also requires FFmpeg and regenerates the sample exports. The two Blender validation scripts use Blender 5.3.
 
 To connect your own MCP host, register a local stdio server. Use an absolute path to tools/agent.mjs on your machine. The example below is for the installed project.
 
@@ -120,11 +140,11 @@ The server creates a separate headless studio per process. Its session is indepe
 | Task | Tools |
 | --- | --- |
 | Discover and choose | get_filter_schema, select_character, design_character |
-| Fit and measure | deserialize_image, apply_pure_code_pipeline, run_single_stage, evaluate_against_target, build_blind_spec_prompt |
+| Fit and measure | deserialize_image, apply_pure_code_pipeline, run_single_stage, transform_portrait, evaluate_against_target, build_blind_spec_prompt, pin_qa_reference, inspect_sprite_atlas |
 | Direct a take | hotswap_sprite_cell, compile_cypher_sequence, perform_take, agent_dialogue |
 | Produce assets | generate_sprite_atlas, export_character |
 
-A typical call sequence is select_character with preset mira and view body, perform_take with take Welcome and view body, then export_character with type glb. To continue in the visual editor, export a project and open the resulting JSON. Numeric comparisons use equal framing and compare sRGB values. They are not identity tests.
+A typical call sequence is select_character with preset mira and view body, perform_take with take Welcome and view body, then export_character with type glb. To continue in the visual editor, export a project and open the resulting JSON. The legacy target tool measures sRGB distance. Use pin_qa_reference followed by deserialize_image for ΔE76 and smoothness differences. Measurements describe rendered appearance only.
 
 The editor and archive contain the supplied reference images. Review them before sharing. Dependency notices are in the standalone build and the top-level NOTICE.txt. The room uses the original local procedural geometry. No external 3D generation, hosted video service, or paid API is required.
 

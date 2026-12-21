@@ -83,7 +83,7 @@ try{
  await client.connect(transport)
  const names=(await client.listTools()).tools.map(t=>t.name)
  log.mcp=names
- assert.equal(names.length,14)
+ assert.equal(names.length,17)
  const send=async(name,args={})=>{
   const r=await client.callTool({name,arguments:args})
   if(r.isError)throw Error(r.content[0].text)
@@ -95,6 +95,9 @@ try{
  await send('hotswap_sprite_cell',{cell:'B3',pose:{smile:.63},label:'Custom'})
  assert.equal((await send('compile_cypher_sequence',{code:'B3:550'})).frames[0].label,'Custom')
  const r=await send('deserialize_image',{cell:'B3'})
+ await send('pin_qa_reference')
+ assert.equal((await send('deserialize_image')).comparison.zones.cheek.deltaE76,0)
+ assert.equal(Object.keys((await send('inspect_sprite_atlas')).cells).length,16)
  assert.equal((await send('evaluate_against_target',{heightRatio:r.heightRatio,coverage:r.coverage,cheek:r.cheek.hex})).cheekRGBDistance,0)
  assert((await send('build_blind_spec_prompt')).brief.includes('emoji'))
  await send('perform_take',{take:'Walk',view:'body'})

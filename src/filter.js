@@ -15,7 +15,7 @@ const bilateral=pre+[
 ].join('\n')
 const finish=pre+[
 'uniform sampler2D softened; uniform vec2 le,re; uniform vec4 dial;',
-'uniform float width,chin,lightDir,amount,shut;',
+'uniform float width,chin,lightDir,amount,shut,shape,shade,finishDetail;',
 'float bell(vec2 q){return exp(-dot(q,q));}',
 'float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}',
 'vec2 bulge(vec2 p,vec2 eye){vec2 d=p-eye;float r=length(d*vec2(1.,1.15))/(width*.207);float m=max(0.,1.-r*r);return p-d*dial.x*m*m;}',
@@ -32,7 +32,7 @@ const finish=pre+[
 ' vec2 dest=vec2(uv.x,1.-uv.y),o=(le+re)*.5;',
 ' vec2 p=bulge(bulge(dest,le),re);',
 ' float j=clamp((p.y-o.y-.14*width)/max(.05,chin-o.y-.14*width),0.,1.);',
-' p.x+=(p.x-o.x)*.045*sin(3.14159*j)*exp(-pow(abs(p.x-o.x)/(.54*width),2.))*amount;',
+' p.x+=(p.x-o.x)*.045*sin(3.14159*j)*exp(-pow(abs(p.x-o.x)/(.54*width),2.))*shape;',
 ' vec4 raw=textureLod(input0,p,0.);if(raw.a<.002){frag=vec4(0);return;}',
 ' vec3 c=raw.rgb;float lum=luma(c);vec2 f=(p-o)/width;',
 ' vec2 ed=(p-(p.x<o.x?le:re))/width;',
@@ -53,15 +53,15 @@ const finish=pre+[
 ' vec3 L=normalize(vec3(lightDir,-.32,.92)),H=normalize(L+vec3(0.,0.,1.));float nl=max(0.,dot(n,L));',
 ' float occlusion=.26*exp(-pow(abs(f.y+.32)*13.,2.))+.18*smoothstep(.62,1.,rad);',
 ' float satin=pow(max(0.,dot(n,H)),28.)*mask*smoothstep(.23,.56,lum)*dial.z;',
-' c*=1.+(.84+.28*nl-1.-occlusion-.11*smoothstep(.54,.84,lum))*mask*amount;',
+' c*=1.+(.84+.28*nl-1.-occlusion-.11*smoothstep(.54,.84,lum))*mask*shade;',
 ' c+=satin*vec3(1.,.94,.88)*(1.-smoothstep(.62,.94,lum)*.81);',
 ' float sss=exp(-pow(abs(nl-.50)/.23,2.));',
 ' c+=(c-vec3(luma(c)))*dial.w*.78*mask+vec3(.21,.015,-.132)*dial.w*mask*(1.+sss*1.75);',
 ' vec3 detail=eyeDetail(c,dest-(dest.x<o.x?le:re),width,lum);',
-' c=mix(c,detail,amount*(1.-shut));',
-' c-=clamp(luma(g2)-lum,0.,.25)*max(brow,eyes)*.65*amount;',
-' c+=.70*(raw.rgb-g1)*raw.a*(1.-skin)*amount*smoothstep(.94,1.,textureLod(input0,p,2.).a);',
-' c+=.035*sin(6.283185*(c-.5))*amount;',
+' c=mix(c,detail,finishDetail*(1.-shut));',
+' c-=clamp(luma(g2)-lum,0.,.25)*max(brow,eyes)*.65*finishDetail;',
+' c+=.70*(raw.rgb-g1)*raw.a*(1.-skin)*finishDetail*smoothstep(.94,1.,textureLod(input0,p,2.).a);',
+' c+=.035*sin(6.283185*(c-.5))*finishDetail;',
 ' frag=vec4(clamp(c,0.,1.),raw.a);}'
 ].join('\n')
 export class Filter{
@@ -104,14 +104,14 @@ export class Filter{
    }
    g.bindFramebuffer(g.FRAMEBUFFER,null)
  }
- render({eye,smooth,sheen,warmth,light,amount,shut}){
+ render({eye,smooth,sheen,warmth,light,amount,shut,shape=amount,shade=amount,finishDetail=amount}){
    const g=this.gl,p=this.finish,loc=n=>g.getUniformLocation(p,n),s=this.subject
    g.useProgram(p)
    g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,this.textures[0])
    g.activeTexture(g.TEXTURE1);g.bindTexture(g.TEXTURE_2D,this.textures[2]);g.uniform1i(loc('softened'),1)
    g.uniform2fv(loc('le'),s.eyes[0]);g.uniform2fv(loc('re'),s.eyes[1])
    g.uniform4f(loc('dial'),eye/100,smooth/100,sheen/100,warmth/100)
-   for(const [name,v] of Object.entries({width:s.w,chin:s.chin,lightDir:light,amount,shut}))g.uniform1f(loc(name),v)
+   for(const [name,v] of Object.entries({width:s.w,chin:s.chin,lightDir:light,amount,shut,shape,shade,finishDetail}))g.uniform1f(loc(name),v)
    g.drawArrays(g.TRIANGLES,0,3)
    return this.view
  }

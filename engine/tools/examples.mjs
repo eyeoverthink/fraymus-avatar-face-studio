@@ -38,6 +38,8 @@ try{
  console.log('Muse',await save('examples/Muse.glb','download','glb'))
  await save('examples/Muse-atlas.png','sheet',256)
  await save('examples/Muse-sprites.zip','download','atlas')
+ const {unzipSync}=await import('fflate')
+ fs.writeFileSync('examples/Muse-manifest.json',unzipSync(fs.readFileSync('examples/Muse-sprites.zip'))['take.json'])
  await save('examples/Muse.json','download','project')
  await call('select','B1')
  await page.screenshot({path:'evidence/Portrait.png'})

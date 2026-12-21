@@ -43,5 +43,20 @@
     "format": {
       "duration": "1.650000"
     }
+  },
+  "Flipbook.gif": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "gif",
+        "width": 352,
+        "height": 352,
+        "nb_frames": "12"
+      }
+    ],
+    "format": {
+      "duration": "2.770000"
+    }
   }
 }
