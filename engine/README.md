@@ -4,6 +4,22 @@ Open **Fraymus Character Studio.html** for the offline editor. Use a modern brow
 
 For the prompt builder and live dialogue, run `npm start` from this engine folder with Node 22+ and Ollama running, then visit [the local studio](http://127.0.0.1:4816/). The prebuilt editor and the local server need no npm install. Ctrl+C stops the server. The model service uses Ollama on this machine at port 11434. It selects an installed model, preferring `llama3.2:latest`. Set `FRAYMUS_MODEL` to another installed local model tag before starting to change it. No model or account credentials are included.
 
+## Put a voice on a character
+
+[Watch Mira](examples/Talking.mp4) · [Watch the Muse portrait](examples/Muse-voice.mp4) · [Hear an Ollama reply](examples/Agent-reply.mp4) · [Open the editable take](examples/Talking.json) · [Inspect the cypher](examples/Talking.cypher.json) · [Get the Blender performance](Talking%20-%20Performance.blend)
+
+1. Run `npm start` in this folder, then open [the studio](http://127.0.0.1:4816/). For a quick preview, use **Open** and choose **examples/Talking.json**, then press Play. The recording travels with this project.
+2. Choose a character. Click **Add audio** to import a clean single-speaker recording of up to 60 seconds and 24 MiB. WAV is the most portable choice. Other formats depend on your browser. Speech analysis runs on this computer without a transcript.
+3. For a new line, open **AI agent**, choose **Read my script** or **Local AI dialogue**, enable **Sync voice** and click **Perform**. Leave **System voice** empty for the default or enter an installed voice name. On Windows the demo uses Microsoft Zira Desktop. Local synthesis uses System.Speech on Windows, say on macOS, or espeak-ng on Linux. Ollama is needed for AI replies only.
+4. Scrub the waveform or use Step. Gold marks show blinks. Change the take menu to layer a gesture over the voice. Edit cue IDs or timings while keeping the total duration unchanged. The × beside the recording detaches sound and keeps the cue text. **Head**, **Body** and **Studio** render continuous expressions. **Flipbook** uses discrete mouth and blink tiles.
+5. Select **Export → Video with voice** for an H.264 MP4 with AAC. Use the local server with FFmpeg available on PATH if the browser lacks an H.264 or AAC encoder. A browser with both encoders can export a recording from file mode. **Voice track** exports mono 48 kHz PCM WAV. **Speech cypher** exports timing and pose data. The sprite pack includes the WAV when attached.
+
+![Mira with speech, waveform and blink markers](evidence/Speech.png)
+
+The engine measures energy and four frequency bands every 20 ms using a 512-sample window at 16 kHz. The D1–D4 cues approximate closure, open, rounded and spread lips. A separate curve carries jaw opening, rounding, width, emphasis and energy. Cheek lift and brow motion respond to emphasis. Blinks favor pauses, with eye direction, head tilt and nod layered on top. The system estimates articulation from sound. It cannot distinguish every phoneme, isolate a speaker from music, or reproduce a speaker's actual facial expression.
+
+Playback uses the Web Audio clock. Offline renders sample that same performance at video timestamps. The [movie checks](evidence/speech.json) compare decoded audio envelopes and pixel changes in the mouth and eye regions of this specific demo. The [Blender checks](evidence/talking-blender.json) measure the saved scene's shape keys. These tests measure synchronization and motion.
+
 ## Make a first performance
 
 1. Choose **Muse** to start with the supplied stylized beanie head. **Photo** applies the local portrait filter to the source photo. **Pi • Ink** uses the original fedora cutout. **Mira**, **Pi** and **Nova** are modeled figures, and **Sol** is a customizable 3D emoji.
@@ -28,7 +44,7 @@ Choose **Photo** or drop your portrait on the canvas. In the local server versio
 
 ## Animate and direct
 
-The 4 × 4 grid groups eyelids in row A, smiles and cheeks in B, gaze and head direction in C, and approximate mouth shapes in D. Cue durations are milliseconds. The parser accepts spaces, commas and arrows. A bare ID lasts 180 ms. Each cue can last 20–10,000 ms. A take has at most 256 cues and 60 seconds.
+The 4 × 4 grid groups eyelids in row A, smiles and cheeks in B, gaze and head direction in C, and approximate mouth shapes in D. Cue durations are milliseconds. The parser accepts spaces, commas and arrows. A bare ID lasts 180 ms. Each cue can last 20–10,000 ms. A take has at most 1,024 cues and 60 seconds.
 
 ```text
 A1:600 A2:60 A3:90 A2:60 A1:380 B1:350 B2:650 C4:240 A1:600
@@ -41,10 +57,10 @@ The nine presets include idle, welcome, smile, talk, dance, walk, wink, sad and 
 **AI agent** supports three performance modes.
 
 - **Motion commands** understands actions such as “wave hello”, “wink”, “walk”, “dance” and timed sequences offline.
-- **Read my script** converts the first 160 characters to approximate English mouth shapes. Text cues do not measure phonemes in an audio track.
+- **Read my script** accepts up to 500 characters with Sync voice. Turning voice off uses a silent letter-based estimate for the first 160 characters.
 - **Local AI dialogue** uses the current name, personality, message and up to six previous messages to request a line and action. Explicit recognized motion directions take priority. Only text goes to the local model. Switching characters clears chat history.
 
-Select **Voice** to preview a spoken line once through an installed local English browser voice. The motion loops independently. Voice availability and timing depend on the operating system. Video and GIF exports are silent.
+A voiced take plays once and can be replayed. Save a project before loading another recording or performing a new line. Project JSON and voiced sprite packs contain the actual recording. Keep private material out of shared examples. GIF and GLB files have no audio track.
 
 When an Ollama model is detected, **Design with local AI** appears under Import portrait. Describe a character, for example “Tavi, a playful jazz singer with a purple fedora, yellow jacket and green eyes who likes to dance.” The model picks a base, wardrobe, colors, personality and signature take. You can change the result in the editor. Save the current design before creating a new one.
 
@@ -66,6 +82,7 @@ Select a cell, then **Zero-vision QA**. The report shows the selected pose in a 
 | Current frame | 1024 × 1024 PNG of the current camera, with a clean backdrop or the room |
 | Transparent emoji | 1024 × 1024 front-facing PNG of the current facial pose |
 | Animated loop | 352 × 352 GIF with one frame per flipbook cue or up to 200 sampled 3D frames |
+| Video with voice | 640 × 640 H.264 MP4 at about 30 fps with synchronized mono AAC |
 | Video loop | Silent 640 × 640 with timed flipbook cells or 3D motion at about 24 fps via WebCodecs, H.264 MP4 when supported or VP9 WebM |
 | Sprite pack | ZIP with a transparent 1024 × 1024 atlas, 16 separate 256 px PNGs and take.json with cell poses, timings, rectangles and QA measurements |
 | Animated character | Binary glTF with embedded materials and a baked take sampled at about 30 fps. Head exports the head only. Body and Studio export the figure. |
@@ -76,6 +93,17 @@ The animation exports use the active take from the beginning, regardless of the 
 The **examples** directory includes the supplied portrait as Muse.glb, a five-second Muse.mp4, an atlas and a sprite pack, the animated Mira.glb, Welcome.mp4, Sol.gif and ready-to-open project files. The **evidence** folder includes desktop and phone captures, local dialogue and design tests, and Blender motion checks.
 
 ## Blender
+
+**Talking - Performance.blend** contains a 225-frame performance at 30 fps with a packed WAV, sound strip starting at frame zero, blink markers, animated morphs and a studio camera. Space plays it. Render Animation writes a new MP4. The Blender scene and the browser MP4 use different cameras and lighting.
+
+![Performance on the approved Pi set](evidence/Talking.png)
+
+To rebuild this scene, run the following in the engine directory with Blender 5.3 available.
+
+```powershell
+blender -b "..\Pi Portrait Studio.blend" --python-exit-code 1 --python tools/blender.py -- examples/Talking.glb examples/Talking.wav
+blender -b "Talking - Performance.blend" --python-exit-code 1 --python tests/talking_blend.py
+```
 
 Open **Fraymus Character Studio.blend** to play the 132-frame figure performance or **Muse - Performance.blend** to play the 150-frame beanie portrait. Both use 30 fps and the approved Pi studio. Press Space to play and F12 to render. Mesh shape keys, animated pivot objects, materials, lighting and cameras remain editable. The original portrait plane is hidden in each file. Both files contain packed textures.
 
@@ -105,6 +133,8 @@ window.addEventListener('resize', () => actor.stage.resize())
 
 Use `actor.cue('Custom', 'A1:400 B2:500 A1:400')` for explicit timing. `actor.sheet(256)` returns a canvas. `await actor.glb()` returns an ArrayBuffer. Stop your render loop and call `actor.dispose()` when the scene closes.
 
+Call `actor.speech(audioBuffer, 'Talk')` with a decoded Web Audio buffer. Start an AudioBufferSourceNode playing that buffer and call `actor.render((audioContext.currentTime - startTime) * 1000)` from your animation loop. Stop at the end of the clip. The game owns audio playback. A second call with the same PCM and settings produces the same motion. `actor.take.code` exposes the cypher.
+
 ## Source build and local agent tools
 
 Use Node 22 or later. Run the following from the directory **above** engine. The first installation provides Three.js, esbuild, the fonts, icons and Playwright. The second provides the media, ZIP and MCP dependencies.
@@ -119,6 +149,8 @@ npm test
 node tests/runtime.mjs
 node tests/flipbook.mjs
 ```
+
+Run `npm run test:speech` with FFmpeg and FFprobe on PATH to verify the checked-in demo, shifted speech onset, silence, distinct frequency bands and game runtime. With the server on port 4816, `node tests/talking.mjs` regenerates the Mira example with the system voice. Set STUDIO_VOICE to an installed name to override it. `npm run test:agent` uses Ollama and tests local speech synthesis, re-importing a WAV, and the full MCP video export in a headless browser.
 
 The flipbook test regenerates the sample pack and compares all 16 PNG files after a single-cell swap. With the server and Ollama running, `node tests/local.mjs` checks dialogue, prompt generation and local origin restrictions. With a local vision model installed, `node tests/grade.mjs` exercises the numeric and vision-assisted transforms. `npm run examples` also requires FFmpeg and regenerates the sample exports. The two Blender validation scripts use Blender 5.3.
 
@@ -141,8 +173,20 @@ The server creates a separate headless studio per process. Its session is indepe
 | --- | --- |
 | Discover and choose | get_filter_schema, select_character, design_character |
 | Fit and measure | deserialize_image, apply_pure_code_pipeline, run_single_stage, transform_portrait, evaluate_against_target, build_blind_spec_prompt, pin_qa_reference, inspect_sprite_atlas |
-| Direct a take | hotswap_sprite_cell, compile_cypher_sequence, perform_take, agent_dialogue |
+| Direct a take | hotswap_sprite_cell, compile_cypher_sequence, perform_take, speak_line, audio_to_cypher, agent_dialogue |
 | Produce assets | generate_sprite_atlas, export_character |
+
+For a voiced export, send these tool calls in the same MCP session. A video may take several minutes to encode on a CPU.
+
+```json
+[
+  {"name":"select_character","arguments":{"preset":"art","view":"face"}},
+  {"name":"speak_line","arguments":{"text":"Welcome to the studio.","action":"Talk"}},
+  {"name":"export_character","arguments":{"type":"video"}}
+]
+```
+
+Use `audio_to_cypher` with `{"file":"line.wav"}` for an existing agent recording in inputs. For an original local reply use `agent_dialogue` with `{"name":"Mira","profile":"A helpful studio director","text":"Welcome us to the set","view":"face"}`. Set sound to false to use the silent text estimate. Use the same session to export types video, wav, speech, glb or project. The [Apex Studio integration](https://github.com/eyeoverthink/apex-studio/tree/master/fraymus) also exposes a one-call render_voice_cypher tool.
 
 A typical call sequence is select_character with preset mira and view body, perform_take with take Welcome and view body, then export_character with type glb. To continue in the visual editor, export a project and open the resulting JSON. The legacy target tool measures sRGB distance. Use pin_qa_reference followed by deserialize_image for ΔE76 and smoothness differences. Measurements describe rendered appearance only.
 

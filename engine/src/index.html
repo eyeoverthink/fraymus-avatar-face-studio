@@ -51,8 +51,8 @@
 <div class="row"><div class="row tight"><button id="play" class="primary icon" aria-label="Play or pause"><i id="Play"></i><i id="Pause"></i></button><button id="step" class="icon" aria-label="Step one cue" title="Step one cue"><i id="StepForward"></i></button><div class="time"><b id="clock">0.00</b> / <span id="end"></span>s</div></div>
 <select id="mode" aria-label="Animation take"></select><label class="inline"><input id="ease" type="checkbox" checked>Smooth</label>
 </div>
-<div id="track"><div id="segments"></div><div id="needle"></div><input id="seek" type="range" aria-label="Timeline position" min="0" value="0" step="1"></div>
-<div class="row"><h3>Cypher sequence</h3><span class="micro">CELL / MS</span></div>
+<div id="track"><div id="segments"></div><canvas hidden id="waveform" width="1200" height="72" aria-label="Voice energy and blink markers"></canvas><div id="needle"></div><input id="seek" type="range" aria-label="Timeline position" min="0" value="0" step="1"></div>
+<div class="row"><h3>Cypher sequence</h3><div class="row tight soundActions"><button id="detach" class="icon" hidden aria-label="Detach sound" title="Keep cues and detach sound"><i id="X"></i></button><button id="attach" title="Load speech from a recording"><i id="AudioLines"></i><span id="audioName">Add audio</span></button></div><input id="recording" hidden type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"></div>
 <div class="row tight"><textarea id="code" rows="2" aria-label="Cue sequence" spellcheck="false"></textarea><button class="icon" title="Play edited sequence" aria-label="Play edited sequence" id="compile"><i id="CornerDownLeft"></i></button></div>
 </div>
 </section>
@@ -75,9 +75,10 @@
 <label>Personality<textarea rows="3" id="profile" maxlength="400">A witty, encouraging animation coach. Give a short, specific reply in character.</textarea></label>
 <label>Performance<select id="brain"><option value="command">Motion commands</option><option value="dialogue">Local AI dialogue</option><option value="script">Read my script</option></select></label>
 <div id="agentState"></div>
+<label id="voiceOptions" hidden>System voice<input id="voiceName" maxlength="120" placeholder="Default voice" autocomplete="off"></label>
 <div id="history" aria-live="polite"></div>
 <textarea id="message" maxlength="500" rows="3" placeholder="Try “Wave hello”, “Dance” or “Wink”" aria-label="Message"></textarea>
-<div class="row"><label class="inline"><input type="checkbox" id="voice">Voice</label><button id="send" class="primary"><i id="Send"></i>Perform</button></div>
+<div class="row"><label class="inline"><input type="checkbox" id="voice">Sync voice</label><button id="send" class="primary"><i id="Send"></i>Perform</button></div>
 </div>
 </aside>
 </main>
@@ -85,7 +86,10 @@
 <section id="exportPanel">
 <button data-export="frame"><i id="Camera"></i>Current frame<span>PNG</span></button>
 <button data-export="sticker"><i id="Smile"></i>Transparent emoji<span>PNG</span></button>
-<button data-export="video"><i id="Video"></i>Video loop · silent<span>MP4 / WEBM</span></button>
+<button data-export="video"><i id="Video"></i><b id="videoLabel">Video loop</b><span id="videoFormat">MP4 / WEBM</span></button>
+<button id="toApex" hidden><i id="Library"></i>Save to Apex Library<span>MP4 · AAC</span></button>
+<button data-export="wav" hidden><i id="AudioLines"></i>Voice track<span>WAV</span></button>
+<button data-export="speech" hidden><i id="Activity"></i>Speech cypher<span>JSON</span></button>
 <button data-export="gif"><i id="Film"></i>Animated loop<span>GIF</span></button>
 <button data-export="atlas"><i id="Grid2X2"></i>Atlas + 16 sprites + timings<span>ZIP</span></button>
 <button data-export="glb"><i id="Box"></i>Animated character<span>GLB</span></button>

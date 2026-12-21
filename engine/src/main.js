@@ -1,10 +1,11 @@
-import {Output,Mp4OutputFormat,WebMOutputFormat,BufferTarget,CanvasSource,canEncodeVideo} from 'mediabunny'
+import {decode,local,uri as dataURL,voiceLine,VoiceClock,withSound,waveform} from './sound.js'
+import {Output,AudioBufferSource,canEncodeAudio,Mp4OutputFormat,WebMOutputFormat,BufferTarget,CanvasSource,canEncodeVideo} from 'mediabunny'
 import {Stage,photoFit,telemetry} from './stage.js'
 import {catalog} from './actor.js'
 import {compare,atlasReport,atlasSchema} from './analysis.js'
 import {blank,readTile,drawTile,overrideSheet} from './tiles.js'
 import {defaultFx as fxDefault,cleanFx,filterConfig,pipeline} from './pipeline.js'
-import {ids,channels,zero,defaults,clamp,sample,clips,say,automatic,compile} from './motion.js'
+import {attachSpeech,ids,channels,zero,defaults,clamp,sample,clips,say,automatic,compile} from './motion.js'
 import {zipSync,strToU8} from 'fflate'
 import {GIFEncoder,quantize,applyPalette} from 'gifenc'
 const $=id=>document.getElementById(id),all=q=>[...document.querySelectorAll(q)],el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node}
@@ -14,6 +15,9 @@ const types=['art','studio','original','custom'],views=['face','body','room','fl
 const signed=new Set(['brow','gaze','turn','tilt','nod','stride','sway','smile'])
 let stage,opts,photo,source=null,key='mira',cells=defaults(),id='B2',draft,mode='Idle',take=compile(clips.Idle),time=0,playing=false,solo=false,strength=1,smooth=true,view='face',bg='dusk',timer,prev=0,busy=false,model='',generation=0
 let overrides={},sheetCache=null,baseline=null,visionModel=''
+let sound=null,requestId=0
+const clock=new VoiceClock()
+const apex=local&&location.pathname==='/cypher/'
 const flat=()=>view==='flipbook'
 const atlas=size=>overrideSheet(stage.atlas(cells,size),overrides)
 const effective=()=>({...fx,stop:fx.stylize?fx.stop:1})
@@ -32,32 +36,46 @@ function range(root,title,value,min,max,fn,unit='%',step=1){
  input.oninput=()=>{update();fn(+input.value)}
  update();label.append(row,input);$(root).append(label);return input
 }
+function sprite(pose,index){
+ if(index===-1)return id
+ if(take.speech&&pose.blink>.36)return pose.blink>.76?'A3':'A2'
+ return take.frames[index].id
+}
 const current=()=>solo?{pose:cells[id].pose,phase:0,index:-1}:sample(time,take,cells,mode,strength,smooth)
 function paint(){
  const {pose,phase,index}=current()
- if(flat()&&sheetCache)drawTile($('flipCanvas'),sheetCache,index===-1?id:take.frames[index].id)
+ if(flat()&&sheetCache)drawTile($('flipCanvas'),sheetCache,sprite(pose,index))
  else stage.render(pose,phase)
  $('needle').style.left=time*100/take.duration+'%';$('seek').value=time
  $('clock').textContent=(time/1000).toFixed(2)
- const active=index===-1?id:take.frames[index].id
+ const active=sprite(pose,index)
  for(const tile of $('atlas').children)tile.classList.toggle('selected',tile.dataset.cell===active)
 }
 function loop(ms){
  if(!busy&&playing&&ms-prev>=1000/60-1){
-   time=(time+Math.min(145,ms-prev))%take.duration;prev=ms;paint()
+   time=sound?Math.min(take.duration-1,clock.now()):(time+Math.min(145,ms-prev))%take.duration;prev=ms;paint()
  }
  requestAnimationFrame(loop)
 }
 function play(on){
+ clock.stop()
+ if(on&&sound){
+  if(time>=take.duration-1)time=0
+  clock.start(sound.buffer,time,()=>{time=take.duration-1;play(false)})
+ }
  playing=on;prev=performance.now()
  if(on)solo=false
  $('play').classList.toggle('running',on)
  $('play').title=on?'Pause':'Play'
  paint()
 }
-function setTake(m,code,start=true){
+function setTake(m,code,start=true,audio=null){
  if(m!=='Custom'&&!Object.hasOwn(clips,m))throw Error('Unknown take')
  const t=compile(code??clips[m],cells)
+ if(audio)attachSpeech(t,audio.track)
+ requestId++
+ sound=audio
+ syncAudio()
  mode=m;take=t;time=0;solo=false;$('mode').value=m;$('code').value=t.code
  $('end').textContent=(t.duration/1000).toFixed(2);$('seek').max=t.duration-1
  $('segments').replaceChildren(...t.frames.map(f=>{
@@ -78,7 +96,7 @@ function updateCell(cell,props,label){
   p[name]=v
  }
  cells[cell]={label:String(label||cells[cell].label).slice(0,18),pose:p}
- take=compile(take.code,cells);sheet();select(cell)
+ take=sound?attachSpeech(compile(take.code,cells),sound.track):compile(take.code,cells);sheet();select(cell)
  return cells[cell]
 }
 async function swapCell(cell,url){
@@ -116,7 +134,7 @@ function setView(v){
  $('flat').setAttribute('aria-pressed',String(flat()))
  $('renderMode').textContent=flat()?'FLIPBOOK':'LIVE 3D'
  $('plus').parentElement.hidden=flat()
- $('ease').disabled=flat()
+ $('ease').disabled=flat()||!!sound
  $('intensity').hidden=flat()
  syncTile()
  stage.stage=v==='room'?'studio':bg
@@ -220,7 +238,7 @@ function metrics(){
  if(baseline)report.comparison={name:baseline.character,...compare(report,baseline)}
  return report
 }
-const snapshot=()=>({schema:'fraymus/1',key,tiles:Object.fromEntries(Object.entries(overrides).map(([k,c])=>[k,c.toDataURL()])),source:key==='custom'?source:null,opts,fx,cells,mode,code:take.code,id,view,bg,strength,smooth,profile:$('profile').value,angle:[stage.yaw,stage.pitch,stage.zoom]})
+const snapshot=()=>({schema:'fraymus/1',audio:sound?{url:sound.url,label:sound.label}:null,key,tiles:Object.fromEntries(Object.entries(overrides).map(([k,c])=>[k,c.toDataURL()])),source:key==='custom'?source:null,opts,fx,cells,mode,code:take.code,id,view,bg,strength,smooth,profile:$('profile').value,angle:[stage.yaw,stage.pitch,stage.zoom]})
 async function restore(s){
  if(s.schema!=='fraymus/1'||!ids.includes(s.id)||!views.includes(s.view)||!['dusk','sun','plum','ink'].includes(s.bg))throw Error('Invalid Fraymus project')
  const t=compile(s.code)
@@ -244,6 +262,8 @@ async function restore(s){
   if(!ids.includes(k))throw Error('Invalid tile name.')
   replacement[k]=await readTile(url)
  }
+ const audio=s.audio?await decode(s.audio.url,s.audio.label):null
+ if(audio)attachSpeech(t,audio.track)
  await choose(s.key,s.source,cleanFx(s.fx),o)
  overrides=replacement
  cells=c;bg=s.bg;strength=clamp(+s.strength||0,0,1.3);smooth=$('ease').checked=!!s.smooth
@@ -252,7 +272,7 @@ async function restore(s){
  if(Array.isArray(s.angle)&&s.angle.length===3&&s.angle.every(Number.isFinite)){
   stage.yaw=s.angle[0];stage.pitch=clamp(s.angle[1],-.61,.61);stage.zoom=clamp(s.angle[2],.65,1.5)
  }
- sheet();setTake(s.mode,t.code,false);select(s.id)
+ sheet();setTake(s.mode,t.code,false,audio);select(s.id);if(audio){solo=false;paint()}
 }
 function intensity(){
  $('intensity').replaceChildren()
@@ -261,7 +281,7 @@ function intensity(){
 function frame(ms,size=512,kind='frame'){
  const {pose,phase,index}=ms==null?current():sample(ms,take,cells,mode,strength,smooth)
  const sticker=kind==='sticker'
- const c=flat()?drawTile(blank(size),sheetCache,index<0?id:take.frames[index].id):stage.capture(pose,phase,size,{icon:sticker,full:!sticker&&stage.full,front:sticker,room:!sticker&&view==='room'})
+ const c=flat()?drawTile(blank(size),sheetCache,sprite(pose,index)):stage.capture(pose,phase,size,{icon:sticker,full:!sticker&&stage.full,front:sticker,room:!sticker&&view==='room'})
  if(!sticker&&view!=='room'){
   const ctx=c.getContext('2d'),g=ctx.createRadialGradient(size*.5,size*.42,2,size*.5,size*.5,size*.67)
   const colors={dusk:['#5a928a','#192a33'],plum:['#ab8db6','#302a3e'],sun:['#ffddad','#a6503e'],ink:['#576374','#171a1f']}[bg]
@@ -282,6 +302,7 @@ async function pack(){
  tile.width=tile.height=size
  const bytes=async c=>new Uint8Array(await (await png(c)).arrayBuffer())
  const files={'atlas.png':await bytes(c),'take.json':strToU8(json({schema:atlasSchema,name:opts.name,size,columns:4,rows:4,cells,mode,strength,smooth,...take,swapped:Object.keys(overrides),pipeline:appliedSteps(),qa:atlasReport(c,ids)}))}
+ if(sound)files['voice.wav']=new Uint8Array(await sound.wav.arrayBuffer())
  for(let i=0;i<16;i++){
   const ctx=tile.getContext('2d');ctx.clearRect(0,0,size,size)
   ctx.drawImage(c,-size*(i%4),-size*(i>>2))
@@ -304,34 +325,53 @@ async function gif(){
  g.finish();return new Blob([g.bytes()],{type:'image/gif'})
 }
 async function video(){
- const size=640,dimensions={width:size,height:size,bitrate:3400000}
+ const size=640,dimensions={width:size,height:size,bitrate:3600000}
  const avc=await canEncodeVideo('avc',dimensions)
- if(!avc&&!await canEncodeVideo('vp9',dimensions))throw Error('This browser has no compatible video encoder. Choose GIF or GLB instead.')
- const output=new Output({format:avc?new Mp4OutputFormat():new WebMOutputFormat(),target:new BufferTarget()})
+ const native=!!sound&&avc&&await canEncodeAudio('aac',{sampleRate:48000,numberOfChannels:1,bitrate:128000})
+ if(sound&&!native&&!local&&!window.fraymusMux)throw Error('This browser needs the local studio for MP4 sound. Save the project and open it with npm start.')
+ if(!avc&&!await canEncodeVideo('vp9',dimensions))throw Error('This browser has no compatible video encoder.')
+ const output=new Output({format:avc?new Mp4OutputFormat({fastStart:'in-memory'}):new WebMOutputFormat(),target:new BufferTarget()})
  const target=el('canvas');target.width=target.height=size
  const ctx=target.getContext('2d'),track=new CanvasSource(target,{codec:avc?'avc':'vp9',bitrate:dimensions.bitrate})
- const n=flat()?take.frames.length:Math.max(1,Math.round(take.duration*.024)),step=take.duration/n/1000
+ const tiles=flat()&&!sound
+ const seconds=sound?sound.buffer.duration:take.duration/1000
+ const n=tiles?take.frames.length:Math.max(1,Math.round(seconds*(sound?30:24))),step=seconds/n
  output.addVideoTrack(track)
+ const audio=native?new AudioBufferSource({codec:'aac',bitrate:128000}):null
+ if(audio)output.addAudioTrack(audio)
  await output.start()
  try{
-  for(let i=0;i<n;i++){
-   const t=flat()?take.frames[i].start:1000*step*i
-   ctx.drawImage(frame(t,size),0,0)
-   await track.add(t/1000,flat()?take.frames[i].ms/1000:step)
-   if(i%4===0){notice('Encoding film · '+(i+1)+' / '+n,0);await wait(1)}
+  // Add the audio concurrently so the muxer can interleave both streams.
+  const frames=async()=>{
+   for(let i=0;i<n;i++){
+    const t=tiles?take.frames[i].start:1000*step*i
+    ctx.drawImage(frame(t,size),0,0)
+    await track.add(t/1000,tiles?take.frames[i].ms/1000:step)
+    if(i%4===0){notice('Encoding film · '+(i+1)+' / '+n,0);await wait(1)}
+   }
+   track.close()
   }
+  await Promise.all([frames(),audio?.add(sound?.buffer).then(()=>audio.close())])
   await output.finalize()
-  return new Blob([output.target.buffer],{type:avc?'video/mp4':'video/webm'})
  }catch(e){await output.cancel().catch(()=>{});throw e}
+ const movie=new Blob([output.target.buffer],{type:avc?'video/mp4':'video/webm'})
+ if(!sound||native)return movie
+ notice('Mixing voice into MP4…',0)
+ return withSound(movie,sound.wav)
 }
-const extensions={video:'mp4',gif:'gif',frame:'png',sticker:'png',atlas:'zip',glb:'glb',metrics:'json',project:'json'}
+const extensions={speech:'json',wav:'wav',video:'mp4',gif:'gif',frame:'png',sticker:'png',atlas:'zip',glb:'glb',metrics:'json',project:'json'}
 async function output(type){
  if(!Object.hasOwn(extensions,type))throw Error('Unknown export')
  if(busy)throw Error('An export is already running')
  if(rebuildTimer){clearTimeout(rebuildTimer);sheet()}
+ if(sound&&playing)play(false)
  busy=true
  document.querySelector('main').inert=true;document.querySelector('header').inert=true
  try{
+  if(['wav','speech'].includes(type)){
+   if(!sound)throw Error('Attach a recording or perform a voiced line first.')
+   return type==='wav'?sound.wav:new Blob([json({schema:'fraymus/voiced-take-1',character:opts.name,mode,cells,strength,smooth,...take})],{type:'application/json'})
+  }
   if(type==='gif')return await gif()
   if(type==='video')return await video()
   if(type==='glb')return new Blob([await stage.glb(take,cells,mode,strength,smooth,stage.full)],{type:'model/gltf-binary'})
@@ -351,21 +391,46 @@ async function download(type){
  link.click();setTimeout(()=>URL.revokeObjectURL(url),15000)
  notice('Exported '+link.download)
 }
-const dataURL=blob=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(blob)})
 
 
+
+function syncAudio(){
+ $('track').classList.toggle('voiced',!!sound)
+ $('waveform').hidden=$('detach').hidden=!sound
+ $('audioName').textContent=sound?sound.label:'Add audio'
+ $('attach').title=sound?'Replace '+sound.label:'Load a speech recording'
+ $('videoLabel').textContent=sound?'Video with voice':'Video loop · silent'
+ $('videoFormat').textContent=sound?'MP4 · AAC':'MP4 / WEBM'
+ $('toApex').hidden=!apex||!sound
+ $('insert').disabled=!!sound
+ $('ease').disabled=flat()||!!sound
+ for(const b of all('[data-export=wav],[data-export=speech]'))b.hidden=!sound
+ waveform($('waveform'),sound?.track)
+}
+async function loadAudio(input,label='Voice',action='Talk',start=false){
+ const ticket=++requestId
+ if(start)clock.unlock()
+ const audio=await decode(await input,label)
+ if(ticket!==requestId||busy)throw Error('The active take has changed. Try again.')
+ const t=setTake(action,audio.track.code,start,audio)
+ return {duration:t.duration,code:t.code,blinks:t.speech.blinks,frames:t.frames.length}
+}
+function speak(text,action='Talk',start=false,voice=''){
+ return loadAudio(voiceLine(text,voice),'Agent voice',action,start)
+}
 function chatLine(text,me=false){
  $('history').append(el('div',text,me?'me':'them'));$('history').scrollTop=$('history').scrollHeight
 }
 function updateStatus(){
  const b=$('brain').value
- $('agentState').textContent=b==='script'?'Approximate lip timing for up to 160 characters.':b==='dialogue'?model?'Connected locally · '+model:'Start Ollama and run npm start to use local dialogue.':'Offline commands include smile, wink, wave, dance and walk.'
+ $('voiceOptions').hidden=b==='command'||!$('voice').checked
+ $('agentState').textContent=b==='script'?$('voice').checked?'Local speech · up to 60 seconds.':'Silent text estimate · 160 characters.':b==='dialogue'?model?'Connected locally · '+model:'Start Ollama and run npm start to use local dialogue.':'Offline commands include smile, wink, wave, dance and walk.'
  $('send').disabled=b==='dialogue'&&!model
  $('message').placeholder=b==='command'?'Try “Wave hello”, “Dance” or “Wink”':b==='script'?'Enter a line to perform…':'Talk to '+opts.name+'…'
 }
 async function detectAgent(){
- if(location.protocol==='http:'&&location.hostname==='127.0.0.1'){
-  try{const info=await (await fetch('/status')).json();model=info.model||'';visionModel=info.vision||''}catch{model=''}
+ if(local){
+  try{const info=await (await fetch('./status')).json();model=info.model||'';visionModel=info.vision||''}catch{model=''}
  }
  if(model){$('brain').value='dialogue';$('designer').hidden=false;$('restyle').hidden=false}
  updateStatus()
@@ -373,6 +438,7 @@ async function detectAgent(){
 let chatLog=[]
 async function perform(){
  const text=$('message').value.trim(),b=$('brain').value,token=generation
+ if($('voice').checked&&b!=='command')clock.unlock()
  if(!text)return notice('Write a direction or a line first.')
  $('send').disabled=true;$('message').value='';chatLine(text,true)
  try{
@@ -383,25 +449,22 @@ async function perform(){
   }
   if(b==='dialogue'){
    $('agentState').textContent='Thinking on this device…'
-   const res=await fetch('/agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:opts.name,profile:$('profile').value,text,history:chatLog})})
+   const res=await fetch('./agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:opts.name,profile:$('profile').value,text,history:chatLog})})
    const answer=await res.json()
    if(token!==generation)return
    if(!res.ok)throw Error(answer.error||'Local dialogue unavailable.')
    reply=answer.reply;if(action==='Idle')action=answer.action
    chatLog=[...chatLog,{role:'user',content:text},{role:'assistant',content:reply}].slice(-6)
   }
-  if(b==='script')reply=text.slice(0,160)
-  if(['Walk','Welcome','Dance'].includes(action)&&!stage.full)setView('body')
+  if(b==='script')reply=text.slice(0,$('voice').checked?500:160)
+  if(b!=='script'&&['Walk','Welcome','Dance'].includes(action)&&!stage.full)setView('body')
   if(reply){
-   const part=compile(say(reply),cells)
    const chosen=['Idle','Talk'].includes(action)?'Talk':action
-   setTake(chosen,part.code)
    chatLine(reply+'  ·  '+chosen)
-   if($('voice').checked&&window.speechSynthesis){
-    speechSynthesis.cancel()
-    const u=new SpeechSynthesisUtterance(reply),local=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('en'))
-    if(local){u.voice=local;speechSynthesis.speak(u)}else notice('No local English voice is installed. Mouth animation is playing.')
-   }
+   if($('voice').checked){
+    $('agentState').textContent='Synthesizing and measuring speech…'
+    await speak(reply,chosen,true,$('voiceName').value.trim())
+   }else setTake(chosen,say(reply))
   }else{setTake(action);chatLine(opts.name+'  ·  '+action)}
  }catch(e){chatLine(e.message)}finally{updateStatus()}
 }
@@ -411,6 +474,19 @@ async function designCharacter(result){
  await choose(preset,null,fxDefault,{...catalog[preset],...properties})
  $('profile').value=profile;setView('body');setTake(m,null,true)
  return {name:opts.name,profile,mode,opts}
+}
+async function saveToApex(){
+ if(!apex||!sound)return
+ $('modal').close()
+ const name=opts.name
+ const video=await output('video')
+ notice('Saving to Apex Library…',0)
+ const res=await fetch('/api/media',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({ext:'mp4',kind:'video',surface:'cypher',prompt:name+' · voice performance',provenance:'Fraymus · audio-driven cypher',dataBase64:(await dataURL(video)).split(',')[1]})})
+ const result=await res.json()
+ if(!res.ok)throw Error(result.error||'Apex could not save this take.')
+ notice('Saved to Apex Library · '+result.id)
+ return result
 }
 function wire(){
  bindStudio()
@@ -431,7 +507,7 @@ function wire(){
   const controller=new AbortController()
   $('modal').addEventListener('close',()=>controller.abort(),{once:true})
   try{
-   const res=await fetch('/design',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text}),signal:controller.signal})
+   const res=await fetch('./design',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text}),signal:controller.signal})
    const result=await res.json()
    if(!res.ok)throw Error(result.error)
    await designCharacter(result)
@@ -446,6 +522,18 @@ function wire(){
   updateStatus()
  }
  $('nickname').oninput=()=>{opts.name=$('current').textContent=$('nickname').value.trim()||'Actor'}
+ $('voice').checked=local;$('voice').disabled=!local
+ $('voice').title=local?'Speak through a system voice':'Start the local studio for speech synthesis. You can still add a recording.'
+ $('voice').onchange=updateStatus
+ $('mode').title='While a voice is attached, change the gesture without losing audio.'
+ $('attach').onclick=()=>$('recording').click()
+ $('recording').onchange=guard(async()=>{
+  const f=$('recording').files[0];$('recording').value=''
+  if(!f)return
+  const t=await loadAudio(f,f.name,'Talk',true)
+  notice(t.frames+' speech cues · '+t.blinks.length+' blinks · gold tick marks')
+ })
+ $('detach').onclick=()=>setTake('Custom',take.code,false)
  $('brain').onchange=updateStatus;$('send').onclick=guard(perform)
  $('message').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('send').click()}}
  for(const k of ['hat','beard','earrings'])$(k).onchange=()=>{opts[k]=k==='hat'?$(k).value:$(k).checked;rebuild();panel()}
@@ -469,6 +557,7 @@ function wire(){
  $('report').onclick=guard(()=>{show('metrics','Zero-vision QA');reportUI()})
  $('export').onclick=()=>show('exportPanel','Export')
  for(const b of all('[data-export]'))b.onclick=guard(()=>download(b.dataset.export))
+ $('toApex').onclick=guard(saveToApex)
  $('atlasZip').onclick=guard(()=>download('atlas'))
  $('close').onclick=()=>$('modal').close()
  $('edit').onclick=()=>openPose(id)
@@ -478,16 +567,17 @@ function wire(){
   setTake('Custom',s,false);time=t.frames.at(-1).start+t.frames.at(-1).ms*.85;paint()
   $('code').scrollTop=$('code').scrollHeight
  })
- $('compile').onclick=guard(()=>setTake('Custom',$('code').value))
+ $('compile').onclick=guard(()=>setTake('Custom',$('code').value,true,sound))
  for(const k of [...Object.keys(clips),'Custom'])$('mode').add(new Option(k,k))
  $('mode').onchange=guard(()=>{
   const m=$('mode').value
   if(['Dance','Walk','Welcome'].includes(m)&&!stage.full)setView('body')
-  setTake(m,clips[m]||$('code').value)
+  if(sound)setTake(m,take.code,true,sound)
+  else setTake(m,clips[m]||$('code').value)
  })
  $('ease').onchange=()=>{smooth=$('ease').checked;paint()}
  $('play').onclick=guard(()=>{
-  if($('code').value.trim()!==take.code)setTake('Custom',$('code').value)
+  if($('code').value.trim()!==take.code)setTake('Custom',$('code').value,true,sound)
   else play(!playing)
  })
  $('seek').oninput=()=>{time=+$('seek').value;solo=false;play(false)}
@@ -514,7 +604,7 @@ async function init(){
  await choose('mira');setView('face');select('B2');setTake('Idle',null,!matchMedia('(prefers-reduced-motion: reduce)').matches)
  $('loadscreen').hidden=true
  window.fraymus={
-  choose,setTake,select,setView,updateCell,metrics,restore,snapshot,designCharacter,
+  loadAudio,speak,saveToApex:apex?saveToApex:undefined,choose,setTake,select,setView,updateCell,metrics,restore,snapshot,designCharacter,
   photo:(url,f={})=>choose('custom',url,f),
   pause:()=>play(false),
   frame:(ms,size=512,style='frame')=>{const uri=frame(ms,size,style).toDataURL();stage.restore();paint();return uri},
@@ -524,6 +614,17 @@ async function init(){
   pinMetrics:clear=>{baseline=clear?null:metrics();if(baseline)delete baseline.comparison;return {reference:baseline}}
  }
  requestAnimationFrame(loop);detectAgent()
+ const ref=new URLSearchParams(location.hash.slice(1)).get('speech')
+ const media=apex&&/^art-[a-z0-9]+$/.test(ref)?'/api/media/'+ref:null
+ if(media||apex&&ref?.startsWith('blob:'+location.origin+'/')){
+  history.replaceState(null,'',location.pathname)
+  try{
+   const res=await fetch(media||ref)
+   if(!res.ok)throw Error('Open the voice again in Apex.')
+   await loadAudio(await res.blob(),'Apex voice')
+   notice('Apex voice loaded. Press play to preview.')
+  }catch(e){fail(e)}
+ }
 }
 init().catch(e=>{$('loadscreen').textContent='Unable to start WebGL 2. '+e.message;console.error(e)})
 
@@ -603,7 +704,7 @@ function bindStudio(){
    try{
     $('transform').disabled=true;$('transformState').textContent='Analyzing the portrait locally…'
     const payload={text:$('stylePrompt').value,...await styleInput($('useVision').checked)}
-    const res=await fetch('/grade',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+    const res=await fetch('./grade',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
     const response=await res.json()
     if(!res.ok)throw Error(response.error)
     if(ticket!==generation||controller.signal.aborted)return

@@ -1,7 +1,9 @@
 // Standalone ES module entry point for games and custom tools.
 import {Stage,photoFit,telemetry} from './stage.js'
 import {catalog} from './actor.js'
-import {clips,compile,defaults,sample,zero} from './motion.js'
+import {analyzeSpeech,mono} from './speech.js'
+export * from './speech.js'
+import {attachSpeech,clips,compile,defaults,sample,zero} from './motion.js'
 export * from './motion.js'
 export {compare,atlasReport} from './analysis.js'
 export {pipeline,filterConfig} from './pipeline.js'
@@ -29,6 +31,12 @@ export class Performer{
  }
  cue(mode,code=clips[mode]){
   this.take=compile(code,this.cells);this.mode=mode
+  return this
+ }
+ speech(buffer,mode='Talk'){
+  const track=analyzeSpeech(mono(buffer),buffer.sampleRate)
+  this.cue(mode,track.code)
+  attachSpeech(this.take,track)
   return this
  }
  render(milliseconds){

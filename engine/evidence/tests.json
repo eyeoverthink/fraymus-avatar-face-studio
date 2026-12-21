@@ -19,6 +19,8 @@
     "compile_cypher_sequence",
     "perform_take",
     "design_character",
+    "speak_line",
+    "audio_to_cypher",
     "agent_dialogue",
     "generate_sprite_atlas",
     "export_character"

@@ -6,7 +6,11 @@ Build a floating portrait, a fully modeled character or a 3D emoji. Animate a 4 
 
 Extract the ZIP and open **engine/Fraymus Character Studio.html** in a WebGL 2 browser. For AI features, start Ollama, run `npm start` from the engine folder and open [the local editor](http://127.0.0.1:4816/).
 
-![Fraymus flipbook editor](engine/evidence/Flipbook.png)
+[Watch the talking portrait](engine/examples/Muse-voice.mp4) · [Watch Mira](engine/examples/Talking.mp4) · [Edit the voiced project](engine/examples/Talking.json) · [Open the Blender scene with sound](engine/Talking%20-%20Performance.blend)
+
+Use **Add audio** for an existing recording, or **AI agent → Read my script → Sync voice** on the local server. **Export → Video with voice** creates an MP4 with AAC. See the [speech setup and agent calls](engine/README.md#put-a-voice-on-a-character) and [Apex Studio integration](https://github.com/eyeoverthink/apex-studio/tree/master/fraymus).
+
+![Fraymus voice editor](engine/evidence/Speech.png)
 
 ### Create your first performance
 

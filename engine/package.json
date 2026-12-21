@@ -8,6 +8,8 @@
     "start": "node tools/studio.mjs",
     "mcp": "node tools/agent.mjs",
     "test": "node tests/check.mjs",
+    "test:speech": "node tests/audio.mjs && node tests/runtime.mjs",
+    "test:agent": "node tests/voice-agent.mjs",
     "examples": "node tools/examples.mjs"
   },
   "dependencies": {

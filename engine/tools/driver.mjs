@@ -2,6 +2,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {chromium} from 'playwright'
 import path from 'node:path'
 import fs from 'node:fs'
+import {mux} from './voice.mjs'
 export const root=fileURLToPath(new URL('../',import.meta.url))
 export const html=path.join(root,'Fraymus Character Studio.html')
 export function bytes(data){return Buffer.from(data.split(',')[1],'base64')}
@@ -12,6 +13,8 @@ export async function start(url=pathToFileURL(html).href){
  page.on('pageerror',e=>{errors.push(e.message);console.error('Page error',e.message.slice(0,300))})
  page.on('console',e=>{if(['error','warning'].includes(e.type()))console.error(e.text().slice(0,200))})
  try{
+  if(url===pathToFileURL(html).href)await page.exposeFunction('fraymusMux',async(video,wav)=>
+   'data:video/mp4;base64,'+(await mux(bytes(video),bytes(wav))).toString('base64'))
   await page.goto(url)
   await page.waitForFunction(()=>!!window.fraymus||document.querySelector('#loadscreen')?.textContent.includes('Unable'),{},{timeout:60000})
   if(!await page.evaluate(()=>!!window.fraymus))throw Error(await page.locator('#loadscreen').textContent())

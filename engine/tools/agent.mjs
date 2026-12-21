@@ -6,6 +6,7 @@ import path from 'node:path'
 import {start,root,bytes} from './driver.mjs'
 import {ids,channels,clips,defaults,say,automatic} from '../src/motion.js'
 import {reply,design,portraitGrade} from './ollama.mjs'
+import {synthesize} from './voice.mjs'
 import {pipeline} from '../src/pipeline.js'
 const server=new McpServer({name:'fraymus-character-studio',version:'1.0.0'})
 let driver,queue=Promise.resolve()
@@ -33,7 +34,7 @@ async function image(file){
 }
 async function report(){return call('metrics')}
 async function exportFile(type){
- const ext={frame:'png',sticker:'png',atlas:'zip',glb:'glb',gif:'gif',project:'json',metrics:'json'}[type]
+ const ext={wav:'wav',speech:'json',frame:'png',sticker:'png',atlas:'zip',glb:'glb',gif:'gif',project:'json',metrics:'json'}[type]
  const data=await call('download',type),buf=bytes(data)
  const dest=path.join(dir,type+'-'+Date.now()+'.'+(type==='video'?data.startsWith('data:video/webm')?'webm':'mp4':ext))
  await fs.writeFile(dest,buf,{flag:'wx'})
@@ -84,7 +85,7 @@ tool('transform_portrait','Choose filter controls using local Ollama. Default mo
  const result=await portraitGrade({text:a.text,...await call('styleInput',!!a.vision)})
  return {...result,measurements:await call('applyGrade',result.settings),asset:await exportFile('sticker')}
 })
-tool('compile_cypher_sequence','Validate and load a timed pose sequence. Returns each start, duration and atlas rectangle.',{code:z.string().max(6000)},a=>call('setTake','Custom',a.code,false))
+tool('compile_cypher_sequence','Validate and load a timed pose sequence. Returns each start, duration and atlas rectangle.',{code:z.string().max(10000)},a=>call('setTake','Custom',a.code,false))
 tool('perform_take','Load a named take or approximate speech cues. Use body or room to see gestures.',{take,view,script:z.string().max(160).optional()},async a=>{
  await call('setView',a.view);return call('setTake',a.take,a.script?say(a.script):null,false)
 })
@@ -93,15 +94,31 @@ tool('design_character','Use local Ollama to choose an editable character, palet
  await call('pause')
  return result
 })
-tool('agent_dialogue','Ask the local Ollama model for a spoken line and load its accompanying motion. Sends text to loopback only.',{name:z.string().max(32),profile:z.string().max(400),text:z.string().max(500)},async a=>{
+const voice=z.string().max(120).optional()
+async function spoken(text,voice,action){
+ const buf=await synthesize({text,voice})
+ return call('loadAudio','data:audio/wav;base64,'+buf.toString('base64'),'Agent voice',action,false)
+}
+tool('speak_line','Synthesize dialogue with a local system voice, analyze its waveform and prepare a synchronized take for video export.',{text:z.string().min(1).max(650),voice,action:take.optional(),view:view.optional()},async a=>{
+ if(a.view)await call('setView',a.view)
+ return spoken(a.text,a.voice,a.action||'Talk')
+})
+tool('audio_to_cypher','Drive an avatar from an existing recording in inputs, up to 60 seconds. No transcript needed.',{file:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_ .-]{0,90}\.(wav|mp3|ogg|m4a|webm|flac)$/i),action:take.optional(),view:view.optional()},async a=>{
+ const f=path.join(input,a.file),s=await fs.lstat(f)
+ if(!s.isFile()||s.isSymbolicLink()||s.size>24*1024*1024)throw Error('Choose a regular file up to 24 MB in inputs.')
+ const mime=path.extname(f).slice(1).toLowerCase()
+ if(a.view)await call('setView',a.view)
+ return call('loadAudio','data:audio/'+mime+';base64,'+(await fs.readFile(f)).toString('base64'),a.file,a.action||'Talk',false)
+})
+tool('agent_dialogue','Ask the local Ollama model for a spoken line and load its accompanying motion. Sends text to loopback only.',{name:z.string().max(32),profile:z.string().max(400),text:z.string().max(500),voice,sound:z.boolean().optional(),view:view.optional()},async a=>{
  const result=await reply(a),hint=automatic(a.text)
  const action=hint!=='Idle'?hint:result.action==='Idle'?'Talk':result.action
- await call('setView','body')
- const t=await call('setTake',action,say(result.reply),false)
- return {...result,action,code:t.code}
+ await call('setView',a.view||'body')
+ const t=a.sound===false?await call('setTake',action,say(result.reply),false):await spoken(result.reply,a.voice,action)
+ return {...result,action,code:t.code,duration:t.duration,sound:a.sound!==false}
 })
 tool('generate_sprite_atlas','Write a ZIP with 16 transparent head sprites, 4×4 atlas and JSON cue timings into outputs.',{},()=>exportFile('atlas'))
-tool('export_character','Write one asset using the current session to a new file in outputs.',{type:z.enum(['frame','sticker','project','metrics','video','gif','glb','atlas'])},a=>exportFile(a.type))
+tool('export_character','Write one asset using the current session to a new file in outputs.',{type:z.enum(['frame','sticker','project','metrics','video','gif','glb','atlas','speech','wav'])},a=>exportFile(a.type))
 async function finish(){await driver?.close();process.exit(0)}
 process.stdin.on('end',finish)
 process.on('SIGTERM',finish)

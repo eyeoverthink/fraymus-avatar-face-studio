@@ -36,12 +36,32 @@ if not shapes or not actions:
     raise RuntimeError('This importer expects a Fraymus GLB with shape keys and animation')
 scene.frame_end = max(1,ceil(max(a.frame_range[1] for a in actions))-1)
 scene.frame_start = 0
+args = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+if len(args) > 1:
+    import wave
+    audio = Path(args[1]).resolve()
+    with wave.open(str(audio),'rb') as wav:
+        length = wav.getnframes()/wav.getframerate()
+    if abs(length*scene.render.fps-(scene.frame_end+1))>1.01:
+        raise ValueError('WAV length must match the animation within a frame')
+    # The sequencer mixes audio only. Render the 3D camera, with frame 0 at sample 0.
+    seq = scene.sequence_editor_create()
+    line = seq.strips.new_sound('Voice • '+path.stem, str(audio), channel=1, frame_start=0)
+    line.sound.pack()
+    scene.sync_mode = 'AUDIO_SYNC'
+    scene.frame_end = max(0,ceil(length*scene.render.fps)-1)
+    scene.timeline_markers.new('Voice in', frame=0)
+    manifest = path.with_suffix('.cypher.json')
+    if manifest.exists():
+        speech = json.loads(manifest.read_text(encoding='utf-8'))['speech']
+        for ms in speech['blinks']:
+            scene.timeline_markers.new('Blink',frame=round(ms*.03))
 cam = bpy.data.cameras.new('Performance • 45 mm')
 camera = bpy.data.objects.new('00   |   Performance',cam)
 scene.collection.objects.link(camera)
 camera.location = (0,-3.64,1.64)
-camera.rotation_euler = (Vector((0,1.45,1.49))-camera.location).to_track_quat('-Z','Y').to_euler()
-cam.lens = 35
+camera.rotation_euler = (Vector((0,1.45,1.49 if full else 1.65))-camera.location).to_track_quat('-Z','Y').to_euler()
+cam.lens = 35 if full else 43
 cam.clip_start = .03
 scene.camera = camera
 scene.frame_set(round(scene.frame_end*.397))
@@ -49,6 +69,16 @@ scene.render.resolution_x=1600
 scene.render.resolution_y=1000
 scene.render.resolution_percentage=100
 scene.render.filepath='//Performance.png'
+if len(args)>1:
+    if hasattr(scene.render.image_settings, 'media_type'):
+        scene.render.image_settings.media_type='VIDEO'
+    else:
+        scene.render.image_settings.file_format='FFMPEG'
+    scene.render.ffmpeg.format='MPEG4'
+    scene.render.ffmpeg.codec='H264'
+    scene.render.ffmpeg.audio_codec='AAC'
+    scene.render.ffmpeg.audio_bitrate=160
+    scene.render.filepath='//Talking.mp4'
 scene.cycles.samples=36
 scene.cycles.use_denoising=True
 bpy.ops.object.select_all(action='DESELECT')

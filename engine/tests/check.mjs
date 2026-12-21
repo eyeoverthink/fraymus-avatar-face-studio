@@ -17,7 +17,8 @@ for(const m of Object.keys(clips)){
    assert(Object.values(p.pose).every(v=>Number.isFinite(v)&&v>=-1&&v<=1))
  }
 }
-for(const seq of ['D5:30','A1:-20','alert','D1:0','A2:20 '.repeat(257),'B1:10000 '.repeat(7),'C2:10001',''])assert.throws(()=>compile(seq))
+for(const seq of ['D5:30','A1:-20','alert','D1:0','A2:20 '.repeat(1025),'B1:10000 '.repeat(7),'C2:10001',''])assert.throws(()=>compile(seq))
+assert.equal(compile('D2:40 '.repeat(1024)).frames.length,1024)
 assert.equal(compile('a1:20 -> B1:300 → A1:90').duration,410)
 assert.equal(automatic('wink'),'Wink')
 assert(compile(say('Hello!')).frames.some(f=>f.id==='D3'))
@@ -83,7 +84,7 @@ try{
  await client.connect(transport)
  const names=(await client.listTools()).tools.map(t=>t.name)
  log.mcp=names
- assert.equal(names.length,17)
+ assert.equal(names.length,19)
  const send=async(name,args={})=>{
   const r=await client.callTool({name,arguments:args})
   if(r.isError)throw Error(r.content[0].text)
@@ -105,6 +106,8 @@ try{
  assert(fs.statSync(saved.path).size>1024)
  const bad=await client.callTool({name:'apply_pure_code_pipeline',arguments:{file:'../assets/Mira.jpg'}})
  assert(bad.isError)
+ const blocked=await client.callTool({name:'audio_to_cypher',arguments:{file:'../examples/Talking.wav'}})
+ assert(blocked.isError)
 }finally{await client.close()}
 fs.writeFileSync('evidence/tests.json',JSON.stringify(log,null,2))
 console.log('All checks passed',log)

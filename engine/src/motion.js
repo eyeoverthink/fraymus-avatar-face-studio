@@ -1,3 +1,4 @@
+import {speechPose} from './speech.js'
 export const ids='A1 A2 A3 A4 B1 B2 B3 B4 C1 C2 C3 C4 D1 D2 D3 D4'.split(' ')
 export const channels=['blink','wink','smile','open','round','wide','brow','gaze','nod','tilt','turn','smirk','squint','cheek','frown','wave','stride','sway']
 export const zero=Object.fromEntries(channels.map(k=>[k,0]))
@@ -21,9 +22,9 @@ export const clips={
  Surprise:'C3:310 D3:470 C3:380 B2:380 A1:390'
 }
 export function compile(code,cells=defaults(),size=256){
- if(typeof code!=='string'||code.length>6000)throw Error('Use a short list of poses.')
+ if(typeof code!=='string'||code.length>10000)throw Error('Use a short list of poses.')
  const tokens=code.trim().toUpperCase().split(/(?:\s+|,|->|→)+/).filter(Boolean)
- if(!tokens.length||tokens.length>256)throw Error('Enter 1 to 256 cues.')
+ if(!tokens.length||tokens.length>1024)throw Error('Enter 1 to 1024 cues.')
  let t=0
  const frames=tokens.map((v,i)=>{
    const m=/^([A-D][1-4])(?::([0-9]+))?$/.exec(v)
@@ -46,15 +47,38 @@ export function say(text){
 }
 export const mix=(a,b,t)=>Object.fromEntries(channels.map(k=>[k,(a[k]||0)*(1-t)+(b[k]||0)*t]))
 const ease=t=>t*t*(3-2*t)
+const reference=defaults()
+export function attachSpeech(take,speech){
+ if(take.duration!==speech.duration)throw Error('Keep the sound duration at '+speech.duration+' ms or detach the voice first.')
+ take.speech=speech
+ if(take.code!==speech.code)take.original=compile(speech.code).frames
+ return take
+}
 export function sample(t,take,cells,mode='Custom',strength=1,smooth=true){
- const ms=((t%take.duration)+take.duration)%take.duration
+ const ms=take.speech?clamp(t,0,take.duration-.001):((t%take.duration)+take.duration)%take.duration
  let i=take.frames.findIndex(f=>ms<f.start+f.ms)
  if(i<0)i=0
  const f=take.frames[i],prev=take.frames[(i+take.frames.length-1)%take.frames.length]
  const w=smooth?ease(clamp((ms-f.start)/Math.min(f.ms*.65,255))):1
  const p=mix(cells[prev.id].pose,cells[f.id].pose,w)
  const cycle=ms/take.duration,a=cycle*Math.PI*2,s=Math.sin
- if(mode!=='Custom'){
+ if(take.speech){
+   const {energy,...live}=speechPose(take.speech,ms)
+   const original=take.original?.find(v=>ms<v.start+v.ms)?.id||f.id
+   if(f.id===original){
+    for(const k of channels)p[k]=(live[k]||0)+cells[f.id].pose[k]-reference[f.id].pose[k]
+   }else{
+    // An explicitly edited cue replaces the mouth or layers a gesture over speech.
+    for(const k of channels)p[k]=f.id.startsWith('D')&&['open','round','wide'].includes(k)?cells[f.id].pose[k]:(live[k]||0)+cells[f.id].pose[k]
+   }
+   if(mode==='Welcome')p.wave=.5-.5*Math.cos(a)
+   if(mode==='Walk'){p.stride=s(a*3);p.sway=.24*s(a*3)}
+   if(mode==='Dance'){p.sway=s(a*2);p.stride=.54*s(a*4);p.wave=.64+.35*s(a*3)}
+   if(mode==='Smile'){p.smile+=.32;p.cheek+=.18}
+   if(mode==='Sad'){p.frown=.54;p.smile=0;p.brow=-.25}
+   if(mode==='Wink')p.wink=clamp(1-Math.abs(cycle-.38)*8)
+   if(mode==='Surprise')p.brow+=.46
+ }else if(mode!=='Custom'){
    p.tilt+=.09*s(a);p.turn+=.105*s(a*2);p.nod+=.105*s(a*2+.6)
    if(mode==='Welcome')p.wave=.5-.5*Math.cos(a)
    if(mode==='Walk'){p.stride=s(a*3);p.sway=.24*s(a*3)}
@@ -72,4 +96,3 @@ export function automatic(text){
  const rules=[[/dance|groove|party|music/,'Dance'],[/walk|stride|march/,'Walk'],[/wink|flirt|😉/,'Wink'],[/sorry|cry|sad|hurt|lonely/,'Sad'],[/shock|wow|amaze|surpris/,'Surprise'],[/grin|smile|laugh|happy|joy|😊/,'Smile'],[/talk|say|speak/,'Talk'],[/\bhello|\bhi\b|wave|welcome/,'Welcome']]
  return rules.find(([r])=>r.test(s))?.[1]||'Idle'
 }
-
