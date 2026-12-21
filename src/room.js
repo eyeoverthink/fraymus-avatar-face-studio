@@ -56,9 +56,9 @@ const palettes=[
  ['#b1abe0','#605c91','#2d294e','#151529','#e0d7ff',0x9691ff],
  ['#e4dfcc','#918d7f','#474743','#1d1e1d','#f8f4e4',0xfff0c9]]
 export class Room {
- constructor(el){
+ constructor(el,alpha=false){
   this.el=el
-  const renderer=this.ren=new T.WebGLRenderer({canvas:el,antialias:true,alpha:false,preserveDrawingBuffer:true,powerPreference:'high-performance'})
+  const renderer=this.ren=new T.WebGLRenderer({canvas:el,antialias:true,alpha,preserveDrawingBuffer:true,powerPreference:'high-performance'})
   renderer.setPixelRatio(Math.min(2,devicePixelRatio))
   const scene=this.scene=new T.Scene();scene.background=new T.Color('#101217')
   this.cam=new T.PerspectiveCamera(layout.productionCamera.verticalFovDegrees,1,.04,40)

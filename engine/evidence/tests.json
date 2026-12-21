@@ -1,0 +1,23 @@
+{
+  "clips": 9,
+  "atlas": 18,
+  "tracks": 33,
+  "video": "webm",
+  "phone": true,
+  "mcp": [
+    "get_filter_schema",
+    "select_character",
+    "deserialize_image",
+    "apply_pure_code_pipeline",
+    "run_single_stage",
+    "evaluate_against_target",
+    "build_blind_spec_prompt",
+    "hotswap_sprite_cell",
+    "compile_cypher_sequence",
+    "perform_take",
+    "design_character",
+    "agent_dialogue",
+    "generate_sprite_atlas",
+    "export_character"
+  ]
+}

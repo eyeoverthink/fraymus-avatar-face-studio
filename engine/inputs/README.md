@@ -1,0 +1,1 @@
+The local MCP server accepts JPEG, WebP and PNG files from this folder. It takes a filename, with no directory components. Place only portraits you intend to use with the agent here. The browser editor has a separate file picker.

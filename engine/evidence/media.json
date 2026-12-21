@@ -1,0 +1,47 @@
+{
+  "Muse.mp4": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "h264",
+        "width": 640,
+        "height": 640,
+        "nb_frames": "120"
+      }
+    ],
+    "format": {
+      "duration": "5.000000"
+    }
+  },
+  "Welcome.mp4": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "h264",
+        "width": 640,
+        "height": 640,
+        "nb_frames": "106"
+      }
+    ],
+    "format": {
+      "duration": "4.416667"
+    }
+  },
+  "Sol.gif": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "gif",
+        "width": 352,
+        "height": 352,
+        "nb_frames": "25"
+      }
+    ],
+    "format": {
+      "duration": "1.650000"
+    }
+  }
+}
