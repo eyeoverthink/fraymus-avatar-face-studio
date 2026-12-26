@@ -1,0 +1,1 @@
+/* Day or night by this computer's clock: the city's own daylight, on a summer day */(()=>{const s=(a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t)},set=()=>{const d=new Date(),h=d.getHours()+d.getMinutes()/60;document.documentElement.dataset.light=s(4.99,6.59,h)*(1-s(19.4,21,h))>.5?'day':'night'};set();setInterval(set,60000)})()

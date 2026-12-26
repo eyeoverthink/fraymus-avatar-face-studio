@@ -1,4 +1,4 @@
-const fs=require('fs'),esbuild=require('esbuild'),icons=require('lucide')
+const fs=require('fs'),esbuild=require('esbuild'),icons=require('lucide'),{dress}=require('./look/dress.cjs')
 const read=file=>fs.readFileSync(file,'utf8'),base=file=>fs.readFileSync(file).toString('base64')
 const faces=fs.readdirSync('assets').filter(n=>n.endsWith('.png')).sort().map(n=>({name:n.split('.')[0].replace(/^\d\d_/,'').replace(/^./,s=>s.toUpperCase()),url:'data:image/png;base64,'+base('assets/'+n)}))
 const css=read('src/style.css').replace('--sans--',base('node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2')).replace('--mono--',base('node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2'))
@@ -10,5 +10,5 @@ function icon(_,n){
 const js=esbuild.buildSync({entryPoints:['src/app.js'],bundle:true,write:false,target:'es2021',minify:true,legalComments:'inline',define:{TEST:process.argv.includes('--test')?'true':'false'}}).outputFiles[0].text
 const license=read('NOTICE.txt')+'\n\nLucide\n'+read('node_modules/lucide/LICENSE')
 const page=read('src/studio.html').replace(/<i data-i="(\w+)"><\/i>/g,icon).replace('/*--css--*/',()=>css).replace('/*--js--*/',()=>'const FACES='+JSON.stringify(faces)+';\n'+js.replace(/<\/script/gi,'<\\/script')+'\n/*\n'+license.replaceAll('*/','* /')+'\n*/')
-fs.writeFileSync(process.argv.includes('--test')?'tests/review.html':'Pi Portrait Studio.html',page)
+fs.writeFileSync(process.argv.includes('--test')?'tests/review.html':'Pi Portrait Studio.html',dress(page,'portrait-look.css'))
 

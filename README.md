@@ -21,6 +21,14 @@ Use **Add audio** for an existing recording, or **AI agent → Read my script �
 
 [Watch the flipbook](engine/examples/Flipbook.gif) · [Get the sprites](engine/examples/Muse-sprites.zip) · [Inspect the manifest](engine/examples/Muse-manifest.json) · [Watch the modeled figure](engine/examples/Welcome.mp4) · [Open the floating portrait in Blender](engine/Muse%20-%20Performance.blend)
 
+## The Fraymus look
+
+![Both studios by day and by night](look/fraymus-look.jpg)
+
+Both pages wear the look of Fraymus City: a photographer's shop with a sign and an awning, prints on the wall, a contact sheet and a strip of film. It is day or night by the clock on your computer. The look lies over the pages' own styles, which are unchanged. The backdrops, the room and everything that is drawn, measured or exported stay as they were.
+
+After a change in **look/**, run `node look/dress.cjs`. It needs nothing installed. Both build scripts do the same at the end. The two ZIP packages and the hash in review/final-report.json are from before the look.
+
 ## Original Pi Portrait Studio
 
 Use [the original package](Pi%20Portrait%20Studio%20-%20Complete.zip) for manual mask brushes, placement guides and room review gallery.
