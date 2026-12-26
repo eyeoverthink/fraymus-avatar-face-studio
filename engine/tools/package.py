@@ -14,7 +14,7 @@ def put(name,source):
 for f in ['package.json','package-lock.json','NOTICE.txt','Pi Portrait Studio.blend','Pi Portrait Studio.html','assets/01_neutral.png','src/matte.js','src/filter.js','src/room.js','src/detector.json','review/room-layout.json','review/openings.json']:
     put(f,root/f)
 for f in ['.gitignore','package.json','package-lock.json','Fraymus Character Studio.html','Fraymus Character Studio.blend','Muse - Performance.blend','Fraymus.mjs','inputs/README.md','README.md',
- 'Talking - Performance.blend','src/speech.js','src/sound.js','tools/service.mjs','tools/voice.mjs',
+ 'Talking - Performance.blend','src/speech.js','src/sound.js','tools/service.mjs','tools/bridge-shelf.mjs','tools/bridge-hand.js','tools/voice.mjs',
  'tests/audio.mjs','tests/talking.mjs','tests/voice-agent.mjs','tests/talking_blend.py',
  'examples/Talking.glb','examples/Talking.wav','examples/Talking.mp4','examples/Muse-voice.mp4','examples/Agent-reply.mp4','examples/Talking.json','examples/Talking.cypher.json',
  'evidence/Speech.png','evidence/Talking.png','evidence/speech.json','evidence/talking-blender.json',

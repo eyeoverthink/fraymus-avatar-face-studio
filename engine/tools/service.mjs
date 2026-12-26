@@ -12,7 +12,7 @@ async function readBody(req,max){
  }
  return Buffer.concat(chunks)
 }
-export async function serveStudio(req,res,html,port,prefix=''){
+export async function serveStudio(req,res,html,port,prefix='',dress=page=>page){
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('X-Frame-Options','DENY')
@@ -22,7 +22,7 @@ export async function serveStudio(req,res,html,port,prefix=''){
  try{
   const host=req.headers.host,origin=req.headers.origin,path=req.url.slice(prefix.length).split('?')[0]
   if(!['127.0.0.1:'+port,'localhost:'+port].includes(host)||origin&&origin!=='http://'+host)return send(403,{error:'Local access only'})
-  if(req.method==='GET'&&path==='/')return send(200,await readFile(html),'text/html; charset=utf-8')
+  if(req.method==='GET'&&path==='/')return send(200,dress(await readFile(html)),'text/html; charset=utf-8')
   if(req.method==='GET'&&path==='/status')return send(200,{app:'Fraymus Character Studio',model:await getModel(),vision:await visionModel()})
   if(req.method==='GET'&&path==='/favicon.ico')return send(204,'','image/x-icon')
   if(req.method==='POST'){

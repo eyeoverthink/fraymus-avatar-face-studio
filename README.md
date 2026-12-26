@@ -29,6 +29,20 @@ Both pages wear the look of Fraymus City: a photographer's shop with a sign and 
 
 After a change in **look/**, run `node look/dress.cjs`. It needs nothing installed. Both build scripts do the same at the end. The two ZIP packages and the hash in review/final-report.json are from before the look.
 
+## On the Fraymus Bridge
+
+![The shelf, open in the studio](look/bridge-shelf.jpg)
+
+The Fraymus Bridge lets the Fraymus projects on one computer use each other's work. This studio joins it with a shelf.
+
+1. Start the studio from its own small server: `npm start`
+2. Export or save as always. Every picture, sound and film also goes on the shelf, and the bridge can carry it to another project.
+3. What another project sends here waits under **Shelf**, at the top of the page. Press **Use it**. A picture becomes the portrait, and the character speaks a recording of up to a minute.
+
+The shelf is a folder on your computer, `.fraymus/shelf` in your home folder. It isn't in this repository and nothing is uploaded. Only a press on **Remove** in the studio takes something off it. The page itself is unchanged, and opened as a file it works as before, without the shelf. Run the command in the folder `engine`. The older Pi Portrait Studio has no shelf.
+
+`engine/tools/bridge-shelf.mjs` is the shelf and `engine/tools/bridge-hand.js` is what shows it on the page. Both are shared with the film and companion studios.
+
 ## Original Pi Portrait Studio
 
 Use [the original package](Pi%20Portrait%20Studio%20-%20Complete.zip) for manual mask brushes, placement guides and room review gallery.
